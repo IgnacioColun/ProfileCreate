@@ -17,7 +17,7 @@ import (
 
 // MenuChoice represents the action chosen by the technician in the main terminal menu.
 type MenuChoice struct {
-	Kind    string // "profile" | "new" | "rescan" | "exit"
+	Kind    string // "use" | "detail" | "create" | "edit" | "delete" | "rescan" | "exit"
 	Profile *config.Profile
 }
 
@@ -29,6 +29,13 @@ type Console struct {
 	Version  string
 	HostName string
 	Elevated bool
+}
+
+// ClearScreen clears the Windows console cleanly when interactive ANSI VT is enabled.
+func (c *Console) ClearScreen() {
+	if c.UseColor {
+		fmt.Fprint(c.Out, "\x1b[2J\x1b[H")
+	}
 }
 
 // NewConsole constructs a Console attached to stdin/stdout.
@@ -135,7 +142,7 @@ func (c *Console) PrintBanner(s sys.System, scanDirs []string, dryRun bool) {
 	fmt.Fprintln(c.Out, c.boxBot())
 }
 
-// SelectMenu presents the tactical profile selector plus wizard/rescan options.
+// SelectMenu presents the classic interactive CMD main menu alongside discovered USB profiles.
 func (c *Console) SelectMenu(discovered []config.DiscoveredProfile) MenuChoice {
 	var valid []*config.Profile
 	var invalid []config.DiscoveredProfile
@@ -149,12 +156,12 @@ func (c *Console) SelectMenu(discovered []config.DiscoveredProfile) MenuChoice {
 	}
 
 	fmt.Fprintln(c.Out)
-	fmt.Fprintf(c.Out, "%s %s\n", c.Matrix("[SCAN]"), c.Bold("PERFILES DETECTADOS EN EL PENDRIVE USB:"))
+	fmt.Fprintf(c.Out, "%s %s\n", c.Matrix("[USB ]"), c.Bold("CONFIGURACIONES GUARDADAS DETECTADAS:"))
 	fmt.Fprintln(c.Out, c.DarkGreen("----------------------------------------------------------------------------"))
 
 	if len(valid) == 0 {
-		fmt.Fprintf(c.Out, "  %s No se encontraron archivos .yaml/.yml/.json válidos junto al ejecutable.\n", c.Yellow("[!]"))
-		fmt.Fprintf(c.Out, "  %s Usa %s para generar un perfil nuevo directamente desde esta terminal.\n", c.Dim("Tip:"), c.Cyan("[N]"))
+		fmt.Fprintf(c.Out, "  %s No hay configuraciones guardadas en el pendrive todavía.\n", c.Yellow("[!]"))
+		fmt.Fprintf(c.Out, "  %s Elige %s para crear y guardar tu primera configuración.\n", c.Dim("Tip:"), c.Cyan("[3]"))
 	} else {
 		for i, p := range valid {
 			fmt.Fprintf(c.Out, "  %s %s %s\n",
@@ -171,37 +178,91 @@ func (c *Console) SelectMenu(discovered []config.DiscoveredProfile) MenuChoice {
 
 	if len(invalid) > 0 {
 		fmt.Fprintln(c.Out)
-		fmt.Fprintf(c.Out, "%s %s\n", c.Red("[ERR ]"), c.Red("Perfiles con errores de sintaxis/validación:"))
+		fmt.Fprintf(c.Out, "%s %s\n", c.Red("[ERR ]"), c.Red("Archivos con errores de sintaxis/validación:"))
 		for _, inv := range invalid {
 			fmt.Fprintf(c.Out, "  %s %s -> %v\n", c.Red("[!]"), filepath.Base(inv.Path), inv.Err)
 		}
 	}
 
 	fmt.Fprintln(c.Out, c.DarkGreen("----------------------------------------------------------------------------"))
-	fmt.Fprintf(c.Out, "  %s Crear perfil YAML nuevo en USB   %s Re-escanear USB   %s Salir\n\n",
-		c.Cyan("[N]"), c.Cyan("[R]"), c.Dim("[0]"),
+	fmt.Fprintf(c.Out, "%s %s\n", c.Matrix("[MENU]"), c.Bold("¿QUÉ DESEAS HACER?"))
+	fmt.Fprintf(c.Out, "  %s Usar configuración guardada %s\n", c.Matrix("[1]"), c.Dim("(ver usuarios/permisos y aplicar en este PC)"))
+	fmt.Fprintf(c.Out, "  %s Ver detalle completo         %s\n", c.Cyan("[2]"), c.Dim("(usuarios, claves, permisos, red, impresoras)"))
+	fmt.Fprintf(c.Out, "  %s Crear nueva configuración    %s\n", c.Cyan("[3]"), c.Dim("(configurar usuarios/ajustes y guardar en USB)"))
+	fmt.Fprintf(c.Out, "  %s Editar configuración         %s\n", c.Cyan("[4]"), c.Dim("(agregar/modificar usuarios, permisos, red...)"))
+	fmt.Fprintf(c.Out, "  %s Eliminar configuración       %s   %s Re-escanear   %s Salir\n\n",
+		c.Red("[5]"), c.Dim("(borrar del USB)"), c.Cyan("[R]"), c.Dim("[0]"),
 	)
 
 	for {
-		ans, err := c.ReadPrompt("elige perfil / comando")
+		ans, err := c.ReadPrompt("opción")
 		if err != nil {
 			return MenuChoice{Kind: "exit"}
 		}
 		norm := strings.ToLower(strings.TrimSpace(ans))
-		if norm == "0" || norm == "q" || norm == "exit" || norm == "salir" {
+		switch norm {
+		case "0", "q", "exit", "salir":
 			return MenuChoice{Kind: "exit"}
-		}
-		if norm == "n" || norm == "new" || norm == "nuevo" {
-			return MenuChoice{Kind: "new"}
-		}
-		if norm == "r" || norm == "reload" || norm == "rescan" {
+		case "r", "reload", "rescan":
 			return MenuChoice{Kind: "rescan"}
+		case "3", "n", "new", "nuevo":
+			return MenuChoice{Kind: "create"}
+		case "1":
+			if len(valid) == 0 {
+				fmt.Fprintln(c.Out, c.Yellow("[!] Primero crea una configuración con [3]."))
+				continue
+			}
+			if prof, ok := c.pickProfile(valid, "usar en este PC"); ok {
+				return MenuChoice{Kind: "use", Profile: prof}
+			}
+			return MenuChoice{Kind: "rescan"}
+		case "2":
+			if len(valid) == 0 {
+				fmt.Fprintln(c.Out, c.Yellow("[!] No hay configuraciones para inspeccionar."))
+				continue
+			}
+			if prof, ok := c.pickProfile(valid, "ver detalle completo"); ok {
+				return MenuChoice{Kind: "detail", Profile: prof}
+			}
+			return MenuChoice{Kind: "rescan"}
+		case "4":
+			if len(valid) == 0 {
+				fmt.Fprintln(c.Out, c.Yellow("[!] No hay configuraciones para editar."))
+				continue
+			}
+			if prof, ok := c.pickProfile(valid, "editar"); ok {
+				return MenuChoice{Kind: "edit", Profile: prof}
+			}
+			return MenuChoice{Kind: "rescan"}
+		case "5":
+			if len(valid) == 0 {
+				fmt.Fprintln(c.Out, c.Yellow("[!] No hay configuraciones para eliminar."))
+				continue
+			}
+			if prof, ok := c.pickProfile(valid, "eliminar del USB"); ok {
+				return MenuChoice{Kind: "delete", Profile: prof}
+			}
+			return MenuChoice{Kind: "rescan"}
+		default:
+			fmt.Fprintln(c.Out, c.Yellow("[!] Elige 1, 2, 3, 4, 5, R o 0."))
 		}
-		idx, err := strconv.Atoi(norm)
-		if err == nil && idx >= 1 && idx <= len(valid) {
-			return MenuChoice{Kind: "profile", Profile: valid[idx-1]}
+	}
+}
+
+func (c *Console) pickProfile(valid []*config.Profile, actionLabel string) (*config.Profile, bool) {
+	if len(valid) == 1 {
+		return valid[0], true
+	}
+	for {
+		ans, err := c.ReadLine(c.Cyan(fmt.Sprintf("  Número de configuración para %s [01..%02d, 0=volver]: ", actionLabel, len(valid))))
+		if err != nil || strings.TrimSpace(ans) == "0" {
+			return nil, false
 		}
-		fmt.Fprintln(c.Out, c.Yellow("[!] Ingresa un número de perfil, N para crear uno nuevo, R para re-escanear o 0 para salir."))
+		idx, convErr := strconv.Atoi(strings.TrimSpace(ans))
+		if convErr == nil && idx >= 1 && idx <= len(valid) {
+			return valid[idx-1], true
+		}
+		fmt.Fprintln(c.Out, c.Yellow("  [!] Número fuera de rango."))
 	}
 }
 
@@ -425,7 +486,8 @@ func (c *Console) ReadLine(prompt string) (string, error) {
 	if err != nil && len(line) == 0 {
 		return "", err
 	}
-	return strings.TrimSpace(line), nil
+	cleaned := strings.TrimPrefix(strings.TrimSpace(line), "\uFEFF")
+	return strings.TrimSpace(cleaned), nil
 }
 
 // WaitForExit pauses interactively when launched by double-click from Explorer/USB.

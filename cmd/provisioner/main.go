@@ -19,7 +19,7 @@ import (
 	"github.com/informatica/zeroclic/internal/ui"
 )
 
-const appVersion = "1.1.0"
+const appVersion = "1.2.0"
 
 type cliOptions struct {
 	ProfileArg  string
@@ -89,7 +89,11 @@ func run() int {
 			maybePause(con, opts)
 			return 1
 		}
-		return executeProfileFlow(con, sysObj, opts, prof)
+		if prof == nil {
+			return 0
+		}
+		code, _ := executeProfileFlow(con, sysObj, opts, prof)
+		return code
 	}
 
 	var selected *config.Profile
@@ -106,7 +110,13 @@ func run() int {
 			fmt.Fprintf(os.Stderr, "%s --auto requiere especificar --profile <archivo.yaml>\n", con.Red("Error:"))
 			return 1
 		}
+		firstDraw := true
 		for {
+			if !firstDraw {
+				con.ClearScreen()
+				con.PrintBanner(sysObj, scanDirs, opts.DryRun)
+			}
+			firstDraw = false
 			discovered := config.DiscoverProfiles(scanDirs...)
 			choice := con.SelectMenu(discovered)
 			switch choice.Kind {
@@ -114,33 +124,100 @@ func run() int {
 				return 0
 			case "rescan":
 				continue
-			case "new":
+			case "create":
 				created, wizErr := ui.RunProfileWizard(con, scanDirs[0])
-				if wizErr == nil && created != nil {
-					ans, _ := con.ReadLine("¿Ejecutar/previsualizar este perfil ahora? [S/n]: ")
+				if wizErr != nil {
+					fmt.Fprintf(os.Stderr, "%s %v\n", con.Red("[!ERR]"), wizErr)
+					con.WaitForExit()
+					continue
+				}
+				if created != nil {
+					ans, _ := con.ReadLine("¿Usar/previsualizar esta configuración ahora en este PC? [S/n]: ")
 					if !strings.EqualFold(ans, "n") && !strings.EqualFold(ans, "no") {
-						selected = created
-						goto runSelected
+						code, back := runSelectedInteractive(con, sysObj, opts, created)
+						if !back {
+							return code
+						}
 					}
 				}
 				continue
-			case "profile":
-				selected = choice.Profile
-				goto runSelected
+			case "detail":
+				con.ClearScreen()
+				con.PrintProfileDetail(choice.Profile)
+				fmt.Fprintln(con.Out)
+				fmt.Fprintf(con.Out, "  %s Usar en este PC   %s Editar configuración   %s Volver\n\n",
+					con.Matrix("[1]"), con.Cyan("[2]"), con.Dim("[0]"),
+				)
+				sub, _ := con.ReadPrompt("acción")
+				switch strings.TrimSpace(sub) {
+				case "1":
+					code, back := runSelectedInteractive(con, sysObj, opts, choice.Profile)
+					if !back {
+						return code
+					}
+				case "2":
+					_, _ = ui.RunProfileEditor(con, choice.Profile, choice.Profile.SourcePath)
+				}
+				continue
+			case "edit":
+				_, _ = ui.RunProfileEditor(con, choice.Profile, choice.Profile.SourcePath)
+				continue
+			case "delete":
+				conf, _ := con.ReadLine(con.Red(fmt.Sprintf("¿Eliminar definitivamente %q del USB? [s/N]: ", choice.Profile.SourcePath)))
+				if strings.EqualFold(conf, "s") || strings.EqualFold(conf, "si") {
+					if rmErr := os.Remove(choice.Profile.SourcePath); rmErr != nil {
+						fmt.Fprintf(os.Stderr, "%s %v\n", con.Red("[!ERR]"), rmErr)
+					} else {
+						fmt.Fprintf(con.Out, "%s Archivo eliminado.\n", con.Matrix("[+OK]"))
+					}
+					con.WaitForExit()
+				}
+				continue
+			case "use":
+				code, back := runSelectedInteractive(con, sysObj, opts, choice.Profile)
+				if !back {
+					return code
+				}
+				continue
 			}
 		}
 	}
 
-runSelected:
 	// Trigger UAC immediately only for non-interactive/confirmed runs; interactive mode lets user preview Plan or pick Dry-Run first.
 	if !opts.DryRun && (opts.Auto || opts.Confirmed) && !sysObj.IsElevated() {
 		return relaunchAsAdmin(con, opts, selected.SourcePath)
 	}
 
-	return executeProfileFlow(con, sysObj, opts, selected)
+	code, _ := executeProfileFlow(con, sysObj, opts, selected)
+	return code
 }
 
-func executeProfileFlow(con *ui.Console, sysObj *sys.WindowsSystem, opts cliOptions, selected *config.Profile) int {
+func runSelectedInteractive(con *ui.Console, sysObj *sys.WindowsSystem, opts cliOptions, selected *config.Profile) (int, bool) {
+	for {
+		con.ClearScreen()
+		con.PrintProfileDetail(selected)
+		fmt.Fprintln(con.Out)
+		fmt.Fprintf(con.Out, "  %s Continuar al Plan y Aplicar / Simular   %s Editar primero   %s Volver al menú\n\n",
+			con.Matrix("[1]"), con.Cyan("[2]"), con.Dim("[0]"),
+		)
+		ans, err := con.ReadPrompt("continuar [1]")
+		if err != nil || strings.TrimSpace(ans) == "0" {
+			return 0, true
+		}
+		if strings.TrimSpace(ans) == "2" {
+			if updated, saved := ui.RunProfileEditor(con, selected, selected.SourcePath); saved && updated != nil {
+				selected = updated
+			}
+			continue
+		}
+		if strings.TrimSpace(ans) == "" || strings.TrimSpace(ans) == "1" {
+			con.ClearScreen()
+			return executeProfileFlow(con, sysObj, opts, selected)
+		}
+	}
+}
+
+func executeProfileFlow(con *ui.Console, sysObj *sys.WindowsSystem, opts cliOptions, selected *config.Profile) (int, bool) {
 	exePath, _ := os.Executable()
 	exeDir := filepath.Dir(exePath)
 	logPath := opts.LogFile
@@ -183,15 +260,14 @@ func executeProfileFlow(con *ui.Console, sysObj *sys.WindowsSystem, opts cliOpti
 		choice := con.ConfirmExecution(opts.DryRun)
 		switch choice {
 		case "back":
-			fmt.Fprintln(con.Out, "Operación cancelada.")
-			return 0
+			return 0, true
 		case "dry-run":
 			env.DryRun = true
 		case "apply":
 			env.DryRun = false
 			if !sysObj.IsElevated() {
 				_ = logger.Close()
-				return relaunchAsAdmin(con, opts, selected.SourcePath)
+				return relaunchAsAdmin(con, opts, selected.SourcePath), false
 			}
 		}
 	}
@@ -222,9 +298,9 @@ func executeProfileFlow(con *ui.Console, sysObj *sys.WindowsSystem, opts cliOpti
 
 	maybePause(con, opts)
 	if report.Failed > 0 {
-		return 1
+		return 1, false
 	}
-	return 0
+	return 0, false
 }
 
 func relaunchAsAdmin(con *ui.Console, opts cliOptions, profilePath string) int {

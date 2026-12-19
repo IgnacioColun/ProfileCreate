@@ -139,3 +139,55 @@ func TestMaskToPrefixRejectsNonContiguous(t *testing.T) {
 		}
 	}
 }
+
+func TestCloneAndSaveProfileRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	orig := &Profile{
+		Metadata: ProfileMeta{Name: "RoundTrip", Description: "Test save"},
+		Users: []UserConfig{
+			{
+				Username:             "Tecnico",
+				Password:             "Clave123!",
+				Groups:               []string{"Administrators"},
+				PasswordNeverExpires: BoolPtr(true),
+				FolderPermissions: []FolderPermissionSpec{
+					{Path: `C:\Datos`, Access: "Modify", CreateIfMissing: true},
+				},
+			},
+		},
+		Tweaks: &TweaksConfig{ShowFileExtensions: true, DisableConsumerFeatures: true},
+	}
+
+	yamlPath := filepath.Join(dir, "saved.yaml")
+	if err := SaveProfile(orig, yamlPath); err != nil {
+		t.Fatalf("SaveProfile YAML failed: %v", err)
+	}
+	loaded, err := LoadProfile(yamlPath)
+	if err != nil {
+		t.Fatalf("LoadProfile YAML failed: %v", err)
+	}
+	if len(loaded.Users) != 1 || loaded.Users[0].Username != "Tecnico" || !loaded.Tweaks.ShowFileExtensions {
+		t.Fatalf("unexpected round-trip YAML profile: %+v", loaded)
+	}
+
+	cloned, err := CloneProfile(loaded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cloned.Users[0].Username = "Modificado"
+	if loaded.Users[0].Username != "Tecnico" {
+		t.Fatal("CloneProfile mutated original profile")
+	}
+
+	jsonPath := filepath.Join(dir, "saved.json")
+	if err := SaveProfile(cloned, jsonPath); err != nil {
+		t.Fatalf("SaveProfile JSON failed: %v", err)
+	}
+	loadedJSON, err := LoadProfile(jsonPath)
+	if err != nil {
+		t.Fatalf("LoadProfile JSON failed: %v", err)
+	}
+	if loadedJSON.Users[0].Username != "Modificado" {
+		t.Fatalf("expected Modificado in JSON round-trip, got %q", loadedJSON.Users[0].Username)
+	}
+}

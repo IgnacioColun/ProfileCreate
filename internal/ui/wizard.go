@@ -2,21 +2,53 @@ package ui
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 
 	"github.com/informatica/zeroclic/internal/config"
 )
 
-// RunProfileWizard walks the technician through creating a ready-to-use YAML profile right in CMD.
+// RunProfileWizard walks the technician through creating a profile draft and opens it in the full Editor to refine & save.
 func RunProfileWizard(c *Console, targetDir string) (*config.Profile, error) {
-	fmt.Fprintln(c.Out)
-	fmt.Fprintln(c.Out, c.Matrix(">> ASISTENTE DE GENERACIÓN DE PERFIL DECLARATIVO (YAML) <<"))
-	fmt.Fprintln(c.Out, c.Dim("   Completa los campos (ENTER para usar valores sugeridos o dejar opcionales)."))
+	c.ClearScreen()
+	fmt.Fprintln(c.Out, c.Matrix(">> CREAR NUEVA CONFIGURACIÓN PARA USB <<"))
 	fmt.Fprintln(c.Out, c.DarkGreen("----------------------------------------------------------------------------"))
+	fmt.Fprintf(c.Out, "  %s Asistente rápido + Editor completo %s\n", c.Matrix("[1]"), c.Dim("(recomendado)"))
+	fmt.Fprintf(c.Out, "  %s Abrir Editor modular directamente\n", c.Cyan("[2]"))
+	fmt.Fprintf(c.Out, "  %s Volver\n\n", c.Dim("[0]"))
+
+	modeAns, err := c.ReadPrompt("modo [1]")
+	if err != nil || strings.TrimSpace(modeAns) == "0" {
+		return nil, nil
+	}
+
+	if strings.TrimSpace(modeAns) == "2" {
+		fileStem, _ := c.ReadLine(c.Cyan("Nombre de archivo (ej. perfil_bodega): "))
+		if strings.TrimSpace(fileStem) == "" {
+			fileStem = "perfil_personalizado"
+		}
+		fileStem = strings.TrimSuffix(strings.TrimSuffix(strings.TrimSpace(fileStem), ".yaml"), ".yml")
+		profName, _ := c.ReadLine(c.Cyan("Nombre descriptivo [Nueva Configuración]: "))
+		if strings.TrimSpace(profName) == "" {
+			profName = "Nueva Configuración"
+		}
+		outPath := filepath.Join(targetDir, fileStem+".yaml")
+		draft := &config.Profile{
+			Version: "1.0",
+			Metadata: config.ProfileMeta{
+				Name:        strings.TrimSpace(profName),
+				Description: "Configuración personalizada Zero-Clic",
+			},
+		}
+		saved, ok := RunProfileEditor(c, draft, outPath)
+		if !ok {
+			return nil, nil
+		}
+		return saved, nil
+	}
+
+	fmt.Fprintln(c.Out)
+	fmt.Fprintln(c.Out, c.Dim("  Completa los pasos rápidos (ENTER para valores por defecto). Luego podrás ajustar todo en el Editor."))
 
 	fileStem, err := c.ReadLine(c.Cyan("1. Nombre del archivo (ej. perfil_bodega): "))
 	if err != nil {
@@ -178,7 +210,7 @@ func RunProfileWizard(c *Console, targetDir string) (*config.Profile, error) {
 		Version: "1.0",
 		Metadata: config.ProfileMeta{
 			Name:        profName,
-			Description: "Perfil generado desde el asistente Zero-Clic en CMD",
+			Description: "Perfil configurado desde Zero-Clic en CMD",
 		},
 		System: &config.SystemConfig{
 			Hostname:  hostname,
@@ -193,20 +225,10 @@ func RunProfileWizard(c *Console, targetDir string) (*config.Profile, error) {
 		Printers:      printers,
 	}
 
-	raw, err := yaml.Marshal(prof)
-	if err != nil {
-		return nil, fmt.Errorf("serializando perfil YAML: %w", err)
+	fmt.Fprintf(c.Out, "\n%s Borrador listo. Abriendo Editor modular para revisar permisos y guardar en USB...\n", c.Matrix("[+]"))
+	saved, ok := RunProfileEditor(c, prof, outPath)
+	if !ok {
+		return nil, nil
 	}
-	if err := os.WriteFile(outPath, raw, 0o600); err != nil {
-		return nil, fmt.Errorf("guardando %q: %w", outPath, err)
-	}
-
-	// Reload through standard validation so any typo in wizard input is caught immediately.
-	loaded, err := config.LoadProfile(outPath)
-	if err != nil {
-		fmt.Fprintf(c.Out, "%s Archivo guardado en %s, pero requiere corrección: %v\n", c.Yellow("[!]"), outPath, err)
-		return nil, err
-	}
-	fmt.Fprintf(c.Out, "\n%s Perfil guardado y validado en: %s\n", c.Matrix("[+]"), c.Cyan(outPath))
-	return loaded, nil
+	return saved, nil
 }

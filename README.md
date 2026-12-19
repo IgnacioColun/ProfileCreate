@@ -49,7 +49,13 @@ USB:\
 ## Uso rápido en Terminal / CMD
 
 - **Modo interactivo (estilo consola/terminal en CMD)**:
-  Ejecuta `provisioner.exe` (o `abrir_consola.cmd`), elige el perfil de la lista o presiona `N` para crear un perfil YAML nuevo paso a paso desde el asistente en terminal, revisa el plan declarativo y elige Aplicar o Simular (`Dry-Run`). Si falta elevación, solicita UAC automáticamente.
+  Al abrir `provisioner.exe` (o `abrir_consola.cmd`), verás el menú principal en terminal para:
+  - `[1]` **Usar configuración guardada**: muestra usuarios, roles, contraseñas ocultas, permisos NTFS, red e impresoras antes de aplicar o simular (`Dry-Run`).
+  - `[2]` **Ver detalle completo** de cualquier configuración guardada en el pendrive.
+  - `[3]` **Crear nueva configuración** y guardarla en el USB con asistente + editor completo.
+  - `[4]` **Editar configuración existente** directamente desde CMD (agregar/quitar usuarios, permisos NTFS, red, impresoras, tweaks, software).
+  - `[5]` **Eliminar configuración** o `[R]` re-escanear el USB.
+  Si falta elevación para aplicar cambios reales, solicita UAC automáticamente.
 
 - **Crear un perfil nuevo desde asistente en CMD**:
   ```powershell
