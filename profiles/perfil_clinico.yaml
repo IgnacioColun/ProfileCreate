@@ -1,0 +1,81 @@
+version: "1.0"
+profile:
+  name: "Perfil Clínico / Box Médico"
+  description: "Equipo clínico con AutoLogon restringido, sin bloatware ni nube, IP fija y carpeta compartida local"
+  author: "Soporte TI"
+  tags: ["clinica", "box", "salud"]
+
+system:
+  hostname: "BOX-{SERIAL}"
+  workgroup: "CLINICA"
+  timezone: "Pacific SA Standard Time"
+  power_plan: "high_performance"
+  reboot_at_end: false
+
+cloud_unlink:
+  disable_onedrive: true
+  uninstall_onedrive: true
+  restore_local_folders: true
+  remove_onedrive_shortcuts: true
+  apply_to_default_user: true
+
+bloatware:
+  remove_for_all_users: true
+  remove_apps:
+    - "Microsoft.BingNews"
+    - "Microsoft.BingWeather"
+    - "Microsoft.GamingApp"
+    - "Microsoft.Xbox*"
+    - "Clipchamp.Clipchamp"
+    - "Microsoft.MicrosoftSolitaireCollection"
+    - "Microsoft.YourPhone"
+    - "SpotifyAB.SpotifyMusic"
+    - "BytedancePte.Ltd.TikTok"
+    - "king.com.*"
+
+users:
+  - username: "ClinicaAdmin"
+    full_name: "Soporte Clínico"
+    description: "Administrador local del equipo"
+    password: "AdminClinica2026!"
+    groups: ["Administrators"]
+    password_never_expires: true
+
+  - username: "BoxMedico"
+    full_name: "Estación Box Médico"
+    description: "Usuario clínico estándar"
+    password: "Box2026!"
+    groups: ["Users"]
+    password_never_expires: true
+    user_cannot_change_password: true
+    auto_logon: false
+    folder_permissions:
+      - path: "C:\\FichasLocales"
+        access: "Modify"
+        create_if_missing: true
+
+network:
+  interfaces:
+    - adapter: "auto"
+      mode: "static"
+      ip_address: "10.20.30.45"
+      prefix_length: 24
+      gateway: "10.20.30.1"
+      dns_servers:
+        - "10.20.30.10"
+        - "8.8.8.8"
+
+network_drives:
+  - letter: "H"
+    unc_path: "\\\\10.20.30.10\\ImagenesMedicas"
+    label: "Imágenes Clínicas"
+    persistent: true
+    register_for_new_users: true
+
+printers:
+  - name: "Impresora Etiquetas Box"
+    port_name: "IP_10.20.30.210"
+    ip_address: "10.20.30.210"
+    port_number: 9100
+    driver_name: "Generic / Text Only"
+    set_default: true

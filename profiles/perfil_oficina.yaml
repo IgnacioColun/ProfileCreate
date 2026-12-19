@@ -1,0 +1,109 @@
+version: "1.0"
+profile:
+  name: "Perfil Oficina Estándar"
+  description: "Estación administrativa con cuenta local, sin OneDrive, sin bloatware, IP fija, unidad de red e impresora TCP/IP"
+  author: "Soporte TI"
+  tags: ["oficina", "administracion"]
+
+system:
+  # Admite nombre fijo o plantillas dinámicas {SERIAL} y {MAC4}, o "@prompt" para pedirlo en consola.
+  hostname: "PC-OFI-{MAC4}"
+  workgroup: "OFICINA"
+  timezone: "Pacific SA Standard Time"
+  power_plan: "high_performance"
+  reboot_at_end: false
+
+cloud_unlink:
+  disable_onedrive: true
+  uninstall_onedrive: false
+  restore_local_folders: true
+  remove_onedrive_shortcuts: true
+  apply_to_default_user: true
+
+bloatware:
+  remove_for_all_users: true
+  remove_apps:
+    - "Microsoft.BingNews"
+    - "Microsoft.BingWeather"
+    - "Microsoft.GamingApp"
+    - "Microsoft.Xbox*"
+    - "Clipchamp.Clipchamp"
+    - "Microsoft.Todos"
+    - "Microsoft.GetHelp"
+    - "Microsoft.Getstarted"
+    - "Microsoft.MicrosoftSolitaireCollection"
+    - "Microsoft.People"
+    - "Microsoft.PowerAutomateDesktop"
+    - "Microsoft.YourPhone"
+    - "Microsoft.549981C3F5F10"
+    - "SpotifyAB.SpotifyMusic"
+    - "BytedancePte.Ltd.TikTok"
+    - "Facebook.*"
+    - "king.com.*"
+
+users:
+  - username: "SoporteTI"
+    full_name: "Administrador Local TI"
+    description: "Cuenta administrativa de mantenimiento"
+    password: "CambiarTI2026!"
+    groups: ["Administrators"]
+    password_never_expires: true
+    user_cannot_change_password: false
+
+  - username: "Oficina"
+    full_name: "Usuario Oficina"
+    description: "Cuenta local estándar sin cuenta Microsoft"
+    password: "Oficina2026!"
+    groups: ["Users"]
+    password_never_expires: true
+    user_cannot_change_password: true
+    folder_permissions:
+      - path: "C:\\TrabajoLocal"
+        access: "Modify"
+        create_if_missing: true
+
+network:
+  interfaces:
+    - adapter: "auto"
+      mode: "static"
+      ip_address: "192.168.10.50"
+      subnet_mask: "255.255.255.0"
+      gateway: "192.168.10.1"
+      dns_servers:
+        - "192.168.10.10"
+        - "1.1.1.1"
+
+shared_folders:
+  - name: "Escaner"
+    path: "C:\\Escaner"
+    description: "Carpeta compartida local para recepción de escaneos"
+    create_if_missing: true
+    permissions:
+      - account: "Users"
+        access: "Change"
+      - account: "Administrators"
+        access: "Full"
+
+network_drives:
+  - letter: "Z"
+    unc_path: "\\\\192.168.10.10\\Compartido"
+    label: "Archivos Oficina"
+    persistent: true
+    register_for_new_users: true
+
+# Descomenta esta sección si colocas drivers en tu USB junto al ejecutable:
+# drivers:
+#   recursive: true
+#   paths:
+#     - ".\\drivers\\chipset"
+#     - ".\\drivers\\red"
+
+printers:
+  - name: "Impresora Oficina Principal"
+    port_name: "IP_192.168.10.200"
+    ip_address: "192.168.10.200"
+    port_number: 9100
+    driver_name: "Microsoft IPP Class Driver"
+    # inf_path: ".\\drivers\\impresoras\\hp\\hpcu270u.inf"
+    shared: false
+    set_default: true

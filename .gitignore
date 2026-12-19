@@ -1,0 +1,19 @@
+# Binarios compilados y logs locales de ejecución
+/dist/
+*.exe
+*.dll
+*.syso
+*.log
+/logs/
+
+# Archivos de entorno o secretos locales
+.env
+*.local.yaml
+*.local.yml
+*.local.json
+
+# Archivos temporales de sistema / IDE
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/

@@ -1,0 +1,63 @@
+name: CI & Release Windows
+
+on:
+  push:
+    branches: ["main"]
+    tags: ["v*"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Vet and test
+        shell: pwsh
+        run: |
+          go vet ./...
+          go test -v ./...
+
+      - name: Build standalone provisioner.exe
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          go build -ldflags="-s -w" -o dist/provisioner.exe ./cmd/provisioner
+          Copy-Item profiles/* dist/ -Force
+          ./dist/provisioner.exe --version
+          ./dist/provisioner.exe --validate --profiles-dir dist
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: provisioner-windows-amd64
+          path: |
+            dist/provisioner.exe
+            dist/*.yaml
+            dist/*.json
+
+      - name: Publish GitHub Release on tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $zipName = "ProfileCreate-$tag-windows-amd64.zip"
+          Compress-Archive -Path dist/provisioner.exe, dist/*.yaml, dist/*.json, README.md, LICENSE -DestinationPath $zipName -Force
+          if (gh release view $tag 2>$null) {
+            gh release upload $tag dist/provisioner.exe $zipName --clobber
+          } else {
+            gh release create $tag dist/provisioner.exe $zipName --title "ProfileCreate (Zero-Clic) $tag" --generate-notes
+          }

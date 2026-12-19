@@ -1,0 +1,48 @@
+{
+  "version": "1.0",
+  "profile": {
+    "name": "Perfil Recepción DHCP (JSON)",
+    "description": "Ejemplo en formato JSON con usuario local, limpieza de OneDrive/bloatware y red automática por DHCP",
+    "tags": ["recepcion", "dhcp", "json"]
+  },
+  "system": {
+    "hostname": "PC-RECEP-{MAC4}",
+    "workgroup": "WORKGROUP",
+    "power_plan": "balanced"
+  },
+  "cloud_unlink": {
+    "disable_onedrive": true,
+    "uninstall_onedrive": false,
+    "restore_local_folders": true,
+    "remove_onedrive_shortcuts": true,
+    "apply_to_default_user": true
+  },
+  "bloatware": {
+    "remove_for_all_users": true,
+    "remove_apps": [
+      "Microsoft.BingNews",
+      "Microsoft.BingWeather",
+      "Microsoft.Xbox*",
+      "Microsoft.MicrosoftSolitaireCollection"
+    ]
+  },
+  "users": [
+    {
+      "username": "Recepcion",
+      "full_name": "Recepción",
+      "description": "Cuenta local estándar de recepción",
+      "password": "@prompt",
+      "groups": ["Users"],
+      "password_never_expires": true,
+      "user_cannot_change_password": true
+    }
+  ],
+  "network": {
+    "interfaces": [
+      {
+        "adapter": "auto",
+        "mode": "dhcp"
+      }
+    ]
+  }
+}
