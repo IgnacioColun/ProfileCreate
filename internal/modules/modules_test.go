@@ -249,3 +249,67 @@ func TestBloatwarePlanRespectsElevation(t *testing.T) {
 		t.Fatalf("expected ActionDelete when elevated, got %s", planElev.Action)
 	}
 }
+
+func TestTweaksSoftwareAndPostCommands(t *testing.T) {
+	dir := t.TempDir()
+	installer := filepath.Join(dir, "installers", "tool.msi")
+
+	m := sys.NewMockSystem()
+	m.Files[strings.ToLower(installer)] = true
+	m.OnCommand = func(name string, args ...string) (sys.ExecResult, error) {
+		if name == "winget.exe" && len(args) > 0 && args[0] == "--version" {
+			return sys.ExecResult{Stdout: "v1.9.0"}, nil
+		}
+		if name == "winget.exe" && len(args) > 0 && args[0] == "list" {
+			return sys.ExecResult{Stdout: "No installed package found"}, nil
+		}
+		return sys.ExecResult{}, nil
+	}
+
+	prof := &config.Profile{
+		BaseDir: dir,
+		Tweaks: &config.TweaksConfig{
+			ShowFileExtensions:      true,
+			ShowDesktopThisPC:       true,
+			DisableConsumerFeatures: true,
+			EnableRDP:               true,
+			ApplyToDefaultUser:      config.BoolPtr(false),
+		},
+		Software: &config.SoftwareConfig{
+			LocalInstallers: []config.LocalInstallerSpec{
+				{Name: "Tool MSI", Path: `.\installers\tool.msi`},
+			},
+			WingetPackages: []string{"7zip.7zip"},
+		},
+		PostCommands: []config.PostCommandConfig{
+			{Name: "Flush DNS", Shell: "cmd", Run: "ipconfig /flushdns"},
+		},
+	}
+
+	env := &engine.Env{Profile: prof, Sys: m, Logger: engine.NewMemoryLogger(nil)}
+	steps := BuildSteps(prof)
+	if len(steps) != 4 {
+		t.Fatalf("expected 4 steps (tweaks, local, winget, cmd), got %d", len(steps))
+	}
+
+	planned := engine.BuildPlan(context.Background(), env, steps)
+	for i, ps := range planned {
+		if ps.Err != nil {
+			t.Fatalf("plan[%d] error: %v", i, ps.Err)
+		}
+	}
+
+	report := engine.Execute(context.Background(), env, planned, nil)
+	if report.Failed != 0 || report.Succeeded != 4 {
+		t.Fatalf("expected 4 succeeded steps, got %+v", report)
+	}
+
+	// Re-planning tweaks now that registry values are set should reflect RDP/Explorer already done.
+	planAfter, err := steps[0].Plan(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if planAfter.Action != engine.ActionSkip {
+		t.Fatalf("expected TweaksStep ActionSkip after apply, got %s (%v)", planAfter.Action, planAfter.Details)
+	}
+}

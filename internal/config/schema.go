@@ -7,17 +7,54 @@ type Profile struct {
 	System        *SystemConfig        `yaml:"system,omitempty" json:"system,omitempty"`
 	CloudUnlink   *CloudUnlinkConfig   `yaml:"cloud_unlink,omitempty" json:"cloud_unlink,omitempty"`
 	Bloatware     *BloatwareConfig     `yaml:"bloatware,omitempty" json:"bloatware,omitempty"`
+	Tweaks        *TweaksConfig        `yaml:"tweaks,omitempty" json:"tweaks,omitempty"`
 	Users         []UserConfig         `yaml:"users,omitempty" json:"users,omitempty"`
 	Network       *NetworkConfig       `yaml:"network,omitempty" json:"network,omitempty"`
 	SharedFolders []SharedFolderConfig `yaml:"shared_folders,omitempty" json:"shared_folders,omitempty"`
 	NetworkDrives []NetworkDriveConfig `yaml:"network_drives,omitempty" json:"network_drives,omitempty"`
 	Drivers       *DriversConfig       `yaml:"drivers,omitempty" json:"drivers,omitempty"`
 	Printers      []PrinterConfig      `yaml:"printers,omitempty" json:"printers,omitempty"`
+	Software      *SoftwareConfig      `yaml:"software,omitempty" json:"software,omitempty"`
+	PostCommands  []PostCommandConfig  `yaml:"post_commands,omitempty" json:"post_commands,omitempty"`
 
 	// SourcePath holds the absolute path from which the profile was loaded (not serialized).
 	SourcePath string `yaml:"-" json:"-"`
 	// BaseDir holds the directory containing the profile, used to resolve relative USB paths.
 	BaseDir string `yaml:"-" json:"-"`
+}
+
+// TweaksConfig controls common Windows post-install desktop, explorer, privacy, RDP, and sleep tweaks.
+type TweaksConfig struct {
+	ShowFileExtensions      bool  `yaml:"show_file_extensions,omitempty" json:"show_file_extensions,omitempty"`
+	ShowHiddenFiles         bool  `yaml:"show_hidden_files,omitempty" json:"show_hidden_files,omitempty"`
+	ShowDesktopThisPC       bool  `yaml:"show_desktop_this_pc,omitempty" json:"show_desktop_this_pc,omitempty"`
+	ClassicContextMenu      bool  `yaml:"classic_context_menu,omitempty" json:"classic_context_menu,omitempty"`
+	DisableConsumerFeatures bool  `yaml:"disable_consumer_features,omitempty" json:"disable_consumer_features,omitempty"`
+	DisableTelemetry        bool  `yaml:"disable_telemetry,omitempty" json:"disable_telemetry,omitempty"`
+	DisableSleepAC          bool  `yaml:"disable_sleep_ac,omitempty" json:"disable_sleep_ac,omitempty"`
+	EnableRDP               bool  `yaml:"enable_rdp,omitempty" json:"enable_rdp,omitempty"`
+	AllowFirewallPing       bool  `yaml:"allow_firewall_ping,omitempty" json:"allow_firewall_ping,omitempty"`
+	ApplyToDefaultUser      *bool `yaml:"apply_to_default_user,omitempty" json:"apply_to_default_user,omitempty"`
+}
+
+// SoftwareConfig installs applications silently via Winget or offline installers on the USB drive.
+type SoftwareConfig struct {
+	WingetPackages  []string             `yaml:"winget_packages,omitempty" json:"winget_packages,omitempty"`
+	LocalInstallers []LocalInstallerSpec `yaml:"local_installers,omitempty" json:"local_installers,omitempty"`
+}
+
+// LocalInstallerSpec represents an offline .exe or .msi installer stored on the USB stick.
+type LocalInstallerSpec struct {
+	Name string `yaml:"name" json:"name"`
+	Path string `yaml:"path" json:"path"`
+	Args string `yaml:"args,omitempty" json:"args,omitempty"`
+}
+
+// PostCommandConfig executes an arbitrary PowerShell or CMD step after provisioning.
+type PostCommandConfig struct {
+	Name  string `yaml:"name" json:"name"`
+	Shell string `yaml:"shell,omitempty" json:"shell,omitempty"` // powershell | cmd
+	Run   string `yaml:"run" json:"run"`
 }
 
 // ProfileMeta describes human-readable metadata shown in the console selector.

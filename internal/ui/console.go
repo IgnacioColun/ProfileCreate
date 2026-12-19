@@ -8,18 +8,27 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/informatica/zeroclic/internal/config"
 	"github.com/informatica/zeroclic/internal/engine"
 	"github.com/informatica/zeroclic/internal/sys"
 )
 
-// Console renders clean interactive menus, declarative plans, and execution progress.
+// MenuChoice represents the action chosen by the technician in the main terminal menu.
+type MenuChoice struct {
+	Kind    string // "profile" | "new" | "rescan" | "exit"
+	Profile *config.Profile
+}
+
+// Console renders a Matrix/Hacker-style tactical CMD interface, interactive selector, and live progress bars.
 type Console struct {
 	In       *bufio.Reader
 	Out      io.Writer
 	UseColor bool
 	Version  string
+	HostName string
+	Elevated bool
 }
 
 // NewConsole constructs a Console attached to stdin/stdout.
@@ -39,41 +48,95 @@ func (c *Console) c(code, text string) string {
 	return "\x1b[" + code + "m" + text + "\x1b[0m"
 }
 
-func (c *Console) Bold(s string) string   { return c.c("1", s) }
-func (c *Console) Green(s string) string  { return c.c("32", s) }
-func (c *Console) Yellow(s string) string { return c.c("33", s) }
-func (c *Console) Red(s string) string    { return c.c("31", s) }
-func (c *Console) Cyan(s string) string   { return c.c("36", s) }
-func (c *Console) Dim(s string) string    { return c.c("90", s) }
+func (c *Console) Bold(s string) string      { return c.c("1", s) }
+func (c *Console) Matrix(s string) string    { return c.c("92", s) } // Bright phosphor green
+func (c *Console) DarkGreen(s string) string { return c.c("32", s) } // Classic terminal green
+func (c *Console) Green(s string) string     { return c.c("92", s) }
+func (c *Console) Yellow(s string) string    { return c.c("93", s) }
+func (c *Console) Red(s string) string       { return c.c("91", s) }
+func (c *Console) Cyan(s string) string      { return c.c("96", s) }
+func (c *Console) Dim(s string) string       { return c.c("90", s) }
 
-// PrintBanner renders the startup header and current machine diagnostics.
+const hudInnerWidth = 74
+
+func (c *Console) boxTop() string {
+	return c.DarkGreen("╔" + strings.Repeat("═", hudInnerWidth) + "╗")
+}
+
+func (c *Console) boxMid() string {
+	return c.DarkGreen("╠" + strings.Repeat("═", hudInnerWidth) + "╣")
+}
+
+func (c *Console) boxBot() string {
+	return c.DarkGreen("╚" + strings.Repeat("═", hudInnerWidth) + "╝")
+}
+
+func (c *Console) boxRow(rawPlain string, styled string) string {
+	rLen := utf8.RuneCountInString(rawPlain)
+	pad := ""
+	if rLen < hudInnerWidth {
+		pad = strings.Repeat(" ", hudInnerWidth-rLen)
+	}
+	return c.DarkGreen("║") + styled + pad + c.DarkGreen("║")
+}
+
+// PrintBanner renders the Hacker/Cyber terminal HUD and live host telemetry.
 func (c *Console) PrintBanner(s sys.System, scanDirs []string, dryRun bool) {
 	host, _ := s.GetHostname()
 	wg, _ := s.GetWorkgroup()
 	osInfo := s.GetOSInfo()
-	elevLabel := c.Green("ADMINISTRADOR")
-	if !s.IsElevated() {
+	mac := s.GetPrimaryMAC()
+	c.HostName = host
+	c.Elevated = s.IsElevated()
+
+	privPlain := "PRIV: ADMIN/ROOT ELEVATED"
+	privStyled := c.Matrix(privPlain)
+	if !c.Elevated {
 		if dryRun {
-			elevLabel = c.Yellow("USUARIO ESTÁNDAR (Dry-Run)")
+			privPlain = "PRIV: USER (MODO SIMULACION DRY-RUN)"
+			privStyled = c.Yellow(privPlain)
 		} else {
-			elevLabel = c.Yellow("SIN ELEVAR (se solicitará UAC al aplicar)")
+			privPlain = "PRIV: USER (UAC SE SOLICITARA AL APLICAR)"
+			privStyled = c.Yellow(privPlain)
 		}
 	}
 
+	logo := []string{
+		"   ███████╗███████╗██████╗  ██████╗        ██████╗██╗     ██╗ ██████╗",
+		"   ╚══███╔╝██╔════╝██╔══██╗██╔═══██╗      ██╔════╝██║     ██║██╔════╝",
+		"     ███╔╝ █████╗  ██████╔╝██║   ██║█████╗██║     ██║     ██║██║     ",
+		"    ███╔╝  ██╔══╝  ██╔══██╗██║   ██║╚════╝██║     ██║     ██║██║     ",
+		"   ███████╗███████╗██║  ██║╚██████╔╝      ╚██████╗███████╗██║╚██████╗",
+		"   ╚══════╝╚══════╝╚═╝  ╚═╝ ╚═════╝        ╚═════╝╚══════╝╚═╝ ╚═════╝",
+	}
+
+	subPlain := fmt.Sprintf("  >> USB ZERO-CLICK PROVISIONER v%s // MOTOR DECLARATIVO WINDOWS <<", c.Version)
+	nodePlain := fmt.Sprintf("  [NODE] %-15s  [WG] %-12s  [MAC] %s", host, wg, mac)
+	osPlain := fmt.Sprintf("  [OS  ] %s", truncateRunes(osInfo, 64))
+	privLinePlain := fmt.Sprintf("  [%s]", privPlain)
+	usbPlain := fmt.Sprintf("  [USB ] %s", truncateRunes(strings.Join(scanDirs, " | "), 64))
+
 	fmt.Fprintln(c.Out)
-	fmt.Fprintln(c.Out, c.Cyan("========================================================================"))
-	fmt.Fprintf(c.Out, "  %s  %s\n", c.Bold("ZERO-CLIC"), c.Dim("Motor Declarativo de Post-Instalación Windows v"+c.Version))
-	fmt.Fprintln(c.Out, c.Cyan("========================================================================"))
-	fmt.Fprintf(c.Out, "  Equipo     : %s (Grupo: %s)\n", c.Bold(host), wg)
-	fmt.Fprintf(c.Out, "  Sistema    : %s\n", osInfo)
-	fmt.Fprintf(c.Out, "  Privilegios: %s\n", elevLabel)
-	fmt.Fprintf(c.Out, "  Origen USB : %s\n", strings.Join(scanDirs, " | "))
-	fmt.Fprintln(c.Out, c.Cyan("------------------------------------------------------------------------"))
+	fmt.Fprintln(c.Out, c.boxTop())
+	for i, line := range logo {
+		styled := c.Matrix(line)
+		if i >= 4 {
+			styled = c.Cyan(line)
+		}
+		fmt.Fprintln(c.Out, c.boxRow(line, styled))
+	}
+	fmt.Fprintln(c.Out, c.boxMid())
+	fmt.Fprintln(c.Out, c.boxRow(subPlain, c.Bold(c.Cyan(subPlain))))
+	fmt.Fprintln(c.Out, c.boxMid())
+	fmt.Fprintln(c.Out, c.boxRow(nodePlain, c.DarkGreen(nodePlain)))
+	fmt.Fprintln(c.Out, c.boxRow(osPlain, c.DarkGreen(osPlain)))
+	fmt.Fprintln(c.Out, c.boxRow(privLinePlain, "  ["+privStyled+"]"))
+	fmt.Fprintln(c.Out, c.boxRow(usbPlain, c.Dim(usbPlain)))
+	fmt.Fprintln(c.Out, c.boxBot())
 }
 
-// SelectProfile presents an interactive numbered list of discovered profiles.
-// Returns (selected, true) or (nil, false) if the user chooses to exit.
-func (c *Console) SelectProfile(discovered []config.DiscoveredProfile) (*config.Profile, bool) {
+// SelectMenu presents the tactical profile selector plus wizard/rescan options.
+func (c *Console) SelectMenu(discovered []config.DiscoveredProfile) MenuChoice {
 	var valid []*config.Profile
 	var invalid []config.DiscoveredProfile
 
@@ -86,95 +149,111 @@ func (c *Console) SelectProfile(discovered []config.DiscoveredProfile) (*config.
 	}
 
 	fmt.Fprintln(c.Out)
+	fmt.Fprintf(c.Out, "%s %s\n", c.Matrix("[SCAN]"), c.Bold("PERFILES DETECTADOS EN EL PENDRIVE USB:"))
+	fmt.Fprintln(c.Out, c.DarkGreen("----------------------------------------------------------------------------"))
+
 	if len(valid) == 0 {
-		fmt.Fprintln(c.Out, c.Red("No se encontraron perfiles válidos (.yaml, .yml, .json) junto al ejecutable."))
+		fmt.Fprintf(c.Out, "  %s No se encontraron archivos .yaml/.yml/.json válidos junto al ejecutable.\n", c.Yellow("[!]"))
+		fmt.Fprintf(c.Out, "  %s Usa %s para generar un perfil nuevo directamente desde esta terminal.\n", c.Dim("Tip:"), c.Cyan("[N]"))
 	} else {
-		fmt.Fprintln(c.Out, c.Bold("Perfiles disponibles:"))
-		fmt.Fprintln(c.Out)
 		for i, p := range valid {
 			fmt.Fprintf(c.Out, "  %s %s %s\n",
-				c.Cyan(fmt.Sprintf("[%d]", i+1)),
-				c.Bold(p.Metadata.Name),
-				c.Dim("("+filepath.Base(p.SourcePath)+")"),
+				c.Matrix(fmt.Sprintf("[%02d]", i+1)),
+				c.Bold(c.Cyan(p.Metadata.Name)),
+				c.Dim(":: "+filepath.Base(p.SourcePath)),
 			)
 			if p.Metadata.Description != "" {
-				fmt.Fprintf(c.Out, "      %s\n", p.Metadata.Description)
+				fmt.Fprintf(c.Out, "       %s\n", p.Metadata.Description)
 			}
-			fmt.Fprintf(c.Out, "      %s\n", c.Dim(formatSummaryLine(p.Summary())))
+			fmt.Fprintf(c.Out, "       %s\n", c.DarkGreen(formatBadges(p.Summary())))
 		}
 	}
 
 	if len(invalid) > 0 {
 		fmt.Fprintln(c.Out)
-		fmt.Fprintln(c.Out, c.Yellow("Perfiles con errores de sintaxis/validación:"))
+		fmt.Fprintf(c.Out, "%s %s\n", c.Red("[ERR ]"), c.Red("Perfiles con errores de sintaxis/validación:"))
 		for _, inv := range invalid {
 			fmt.Fprintf(c.Out, "  %s %s -> %v\n", c.Red("[!]"), filepath.Base(inv.Path), inv.Err)
 		}
 	}
 
-	if len(valid) == 0 {
-		return nil, false
-	}
-
-	fmt.Fprintln(c.Out)
-	fmt.Fprintf(c.Out, "  %s Salir\n\n", c.Dim("[0]"))
+	fmt.Fprintln(c.Out, c.DarkGreen("----------------------------------------------------------------------------"))
+	fmt.Fprintf(c.Out, "  %s Crear perfil YAML nuevo en USB   %s Re-escanear USB   %s Salir\n\n",
+		c.Cyan("[N]"), c.Cyan("[R]"), c.Dim("[0]"),
+	)
 
 	for {
-		ans, err := c.ReadLine("Selecciona el número de perfil: ")
+		ans, err := c.ReadPrompt("elige perfil / comando")
 		if err != nil {
-			return nil, false
+			return MenuChoice{Kind: "exit"}
 		}
-		if ans == "0" || strings.EqualFold(ans, "q") || strings.EqualFold(ans, "salir") {
-			return nil, false
+		norm := strings.ToLower(strings.TrimSpace(ans))
+		if norm == "0" || norm == "q" || norm == "exit" || norm == "salir" {
+			return MenuChoice{Kind: "exit"}
 		}
-		idx, err := strconv.Atoi(ans)
+		if norm == "n" || norm == "new" || norm == "nuevo" {
+			return MenuChoice{Kind: "new"}
+		}
+		if norm == "r" || norm == "reload" || norm == "rescan" {
+			return MenuChoice{Kind: "rescan"}
+		}
+		idx, err := strconv.Atoi(norm)
 		if err == nil && idx >= 1 && idx <= len(valid) {
-			return valid[idx-1], true
+			return MenuChoice{Kind: "profile", Profile: valid[idx-1]}
 		}
-		fmt.Fprintln(c.Out, c.Yellow("Opción inválida. Ingresa un número de la lista o 0 para salir."))
+		fmt.Fprintln(c.Out, c.Yellow("[!] Ingresa un número de perfil, N para crear uno nuevo, R para re-escanear o 0 para salir."))
 	}
 }
 
-func formatSummaryLine(s config.Summary) string {
+func formatBadges(s config.Summary) string {
 	var parts []string
 	if s.HasHostname {
-		parts = append(parts, "Hostname")
+		parts = append(parts, "[HOST]")
 	}
 	if s.HasCloudFix {
-		parts = append(parts, "Desvincular OneDrive")
+		parts = append(parts, "[ONEDRIVE:OFF]")
 	}
 	if s.BloatwareApps > 0 {
-		parts = append(parts, fmt.Sprintf("%d bloatware", s.BloatwareApps))
+		parts = append(parts, fmt.Sprintf("[BLOAT:-%d]", s.BloatwareApps))
+	}
+	if s.HasTweaks {
+		parts = append(parts, "[TWEAKS]")
 	}
 	if s.Users > 0 {
-		parts = append(parts, fmt.Sprintf("%d usuarios", s.Users))
+		parts = append(parts, fmt.Sprintf("[USERS:%d]", s.Users))
 	}
 	if s.Interfaces > 0 {
-		parts = append(parts, fmt.Sprintf("%d red/IP", s.Interfaces))
+		parts = append(parts, fmt.Sprintf("[NET:%d]", s.Interfaces))
 	}
 	if s.SharedFolders > 0 {
-		parts = append(parts, fmt.Sprintf("%d compartidas", s.SharedFolders))
+		parts = append(parts, fmt.Sprintf("[SMB:%d]", s.SharedFolders))
 	}
 	if s.NetworkDrives > 0 {
-		parts = append(parts, fmt.Sprintf("%d unidades red", s.NetworkDrives))
+		parts = append(parts, fmt.Sprintf("[MAP:%d]", s.NetworkDrives))
 	}
 	if s.DriverPaths > 0 {
-		parts = append(parts, fmt.Sprintf("%d rutas drivers", s.DriverPaths))
+		parts = append(parts, fmt.Sprintf("[DRV:%d]", s.DriverPaths))
 	}
 	if s.Printers > 0 {
-		parts = append(parts, fmt.Sprintf("%d impresoras", s.Printers))
+		parts = append(parts, fmt.Sprintf("[PRN:%d]", s.Printers))
+	}
+	if s.SoftwarePackages > 0 {
+		parts = append(parts, fmt.Sprintf("[APP:%d]", s.SoftwarePackages))
+	}
+	if s.PostCommands > 0 {
+		parts = append(parts, fmt.Sprintf("[CMD:%d]", s.PostCommands))
 	}
 	if len(parts) == 0 {
-		return "Sin acciones declaradas"
+		return "[VACIO]"
 	}
-	return strings.Join(parts, " | ")
+	return strings.Join(parts, " ")
 }
 
 // PrintPlan renders the evaluated PlanResult list cleanly before execution.
 func (c *Console) PrintPlan(p *config.Profile, planned []engine.PlannedStep) {
 	fmt.Fprintln(c.Out)
-	fmt.Fprintf(c.Out, "%s %s\n", c.Bold("Plan declarativo para:"), c.Cyan(p.Metadata.Name))
-	fmt.Fprintln(c.Out, c.Dim("------------------------------------------------------------------------"))
+	fmt.Fprintf(c.Out, "%s %s\n", c.Matrix("[PLAN]"), c.Bold(c.Cyan(p.Metadata.Name)))
+	fmt.Fprintln(c.Out, c.DarkGreen("----------------------------------------------------------------------------"))
 	for i, ps := range planned {
 		badge := c.formatActionBadge(ps.Plan.Action)
 		if ps.Err != nil {
@@ -184,19 +263,19 @@ func (c *Console) PrintPlan(p *config.Profile, planned []engine.PlannedStep) {
 		if ps.Err != nil {
 			summary = ps.Err.Error()
 		}
-		fmt.Fprintf(c.Out, "  %2d. %s %s\n", i+1, badge, c.Bold(ps.Step.Title()))
+		fmt.Fprintf(c.Out, "  %s %s %s\n", c.Dim(fmt.Sprintf("%02d.", i+1)), badge, c.Bold(ps.Step.Title()))
 		fmt.Fprintf(c.Out, "      %s\n", summary)
 		for _, d := range ps.Plan.Details {
-			fmt.Fprintf(c.Out, "        %s %s\n", c.Dim("-"), c.Dim(d))
+			fmt.Fprintf(c.Out, "        %s %s\n", c.DarkGreen(">"), c.Dim(d))
 		}
 	}
-	fmt.Fprintln(c.Out, c.Dim("------------------------------------------------------------------------"))
+	fmt.Fprintln(c.Out, c.DarkGreen("----------------------------------------------------------------------------"))
 }
 
 func (c *Console) formatActionBadge(a engine.ActionKind) string {
 	switch a {
 	case engine.ActionCreate:
-		return c.Green("[CREAR     ]")
+		return c.Matrix("[CREAR     ]")
 	case engine.ActionUpdate:
 		return c.Cyan("[ACTUALIZAR]")
 	case engine.ActionDelete:
@@ -221,11 +300,11 @@ func (c *Console) ConfirmExecution(defaultDryRun bool) string {
 		return "dry-run"
 	}
 	fmt.Fprintln(c.Out)
-	fmt.Fprintf(c.Out, "  %s Aplicar cambios al sistema ahora\n", c.Green("[1]"))
-	fmt.Fprintf(c.Out, "  %s Simular (Dry-Run, sin modificar el equipo)\n", c.Yellow("[2]"))
-	fmt.Fprintf(c.Out, "  %s Volver / Cancelar\n\n", c.Dim("[0]"))
+	fmt.Fprintf(c.Out, "  %s %s\n", c.Matrix("[1]"), c.Bold("EJECUTAR APROVISIONAMIENTO REAL (solicitará UAC si falta)"))
+	fmt.Fprintf(c.Out, "  %s %s\n", c.Yellow("[2]"), "SIMULAR EN MODO DRY-RUN (sin modificar el equipo)")
+	fmt.Fprintf(c.Out, "  %s %s\n\n", c.Dim("[0]"), "Volver al menú principal")
 	for {
-		ans, err := c.ReadLine("Elige una acción [1]: ")
+		ans, err := c.ReadPrompt("acción [1]")
 		if err != nil || ans == "0" {
 			return "back"
 		}
@@ -235,61 +314,108 @@ func (c *Console) ConfirmExecution(defaultDryRun bool) string {
 		if ans == "2" {
 			return "dry-run"
 		}
-		fmt.Fprintln(c.Out, c.Yellow("Ingresa 1, 2 o 0."))
+		fmt.Fprintln(c.Out, c.Yellow("[!] Ingresa 1, 2 o 0."))
 	}
 }
 
-// ConsoleObserver prints live step progress during Engine.Execute.
+// ConsoleObserver prints live cyber-style step progress and a dynamic bar during Engine.Execute.
 type ConsoleObserver struct {
 	Con *Console
 }
 
 func (o *ConsoleObserver) OnStepStart(idx, total int, ps engine.PlannedStep) {
-	fmt.Fprintf(o.Con.Out, "  [%d/%d] %-48s ", idx, total, ps.Step.Title())
+	bar := renderBar(idx, total, 12)
+	fmt.Fprintf(o.Con.Out, "  %s %s %-44s ",
+		o.Con.DarkGreen(fmt.Sprintf("[%02d/%02d]", idx, total)),
+		o.Con.Matrix(bar),
+		truncateRunes(ps.Step.Title(), 44),
+	)
 }
 
 func (o *ConsoleObserver) OnStepDone(_, _ int, res engine.StepResult) {
 	ms := res.Duration.Milliseconds()
 	switch res.Status {
 	case "OK":
-		fmt.Fprintf(o.Con.Out, "%s %s\n", o.Con.Green("OK"), o.Con.Dim(fmt.Sprintf("(%dms) - %s", ms, res.Message)))
+		fmt.Fprintf(o.Con.Out, "%s %s\n", o.Con.Matrix("[+OK]"), o.Con.Dim(fmt.Sprintf("(%dms) %s", ms, res.Message)))
 	case "SKIPPED":
-		fmt.Fprintf(o.Con.Out, "%s %s\n", o.Con.Dim("OMITIDO"), o.Con.Dim("- "+res.Message))
+		fmt.Fprintf(o.Con.Out, "%s %s\n", o.Con.Dim("[~OMIT]"), o.Con.Dim(res.Message))
 	case "DRY_RUN":
-		fmt.Fprintf(o.Con.Out, "%s %s\n", o.Con.Yellow("DRY-RUN"), o.Con.Dim("- "+res.Message))
+		fmt.Fprintf(o.Con.Out, "%s %s\n", o.Con.Yellow("[*DRY]"), o.Con.Dim(res.Message))
 	case "FAILED":
-		fmt.Fprintf(o.Con.Out, "%s %s\n", o.Con.Red("ERROR"), o.Con.Red("- "+res.Message))
+		fmt.Fprintf(o.Con.Out, "%s %s\n", o.Con.Red("[!ERR]"), o.Con.Red(res.Message))
 	default:
-		fmt.Fprintf(o.Con.Out, "%s\n", res.Status)
+		fmt.Fprintf(o.Con.Out, "[%s]\n", res.Status)
 	}
+}
+
+func renderBar(cur, total, width int) string {
+	if total <= 0 {
+		total = 1
+	}
+	filled := (cur * width) / total
+	if filled > width {
+		filled = width
+	}
+	return "[" + strings.Repeat("█", filled) + strings.Repeat("░", width-filled) + "]"
 }
 
 // PrintReport displays the final summary and audit log location.
 func (c *Console) PrintReport(r engine.ExecutionReport) {
 	elapsed := r.FinishedAt.Sub(r.StartedAt).Round(10_000_000)
 	fmt.Fprintln(c.Out)
-	fmt.Fprintln(c.Out, c.Cyan("========================================================================"))
+	fmt.Fprintln(c.Out, c.boxTop())
+	var statusPlain, statusStyled string
 	if r.DryRun {
-		fmt.Fprintf(c.Out, "  %s (%s)\n", c.Yellow("SIMULACIÓN DRY-RUN COMPLETADA"), elapsed)
+		statusPlain = fmt.Sprintf("  [*] SIMULACIÓN DRY-RUN COMPLETADA (%s)", elapsed)
+		statusStyled = c.Yellow(c.Bold(statusPlain))
 	} else if r.Failed > 0 {
-		fmt.Fprintf(c.Out, "  %s (%s)\n", c.Red("APROVISIONAMIENTO FINALIZADO CON ERRORES"), elapsed)
+		statusPlain = fmt.Sprintf("  [!] APROVISIONAMIENTO FINALIZADO CON ERRORES (%s)", elapsed)
+		statusStyled = c.Red(c.Bold(statusPlain))
 	} else {
-		fmt.Fprintf(c.Out, "  %s (%s)\n", c.Green("APROVISIONAMIENTO COMPLETADO EXITOSAMENTE"), elapsed)
+		statusPlain = fmt.Sprintf("  [+] EQUIPO APROVISIONADO Y LISTO PARA PRODUCCIÓN (%s)", elapsed)
+		statusStyled = c.Matrix(c.Bold(statusPlain))
 	}
-	fmt.Fprintln(c.Out, c.Cyan("------------------------------------------------------------------------"))
-	fmt.Fprintf(c.Out, "  Perfil     : %s\n", r.ProfileName)
+	fmt.Fprintln(c.Out, c.boxRow(statusPlain, statusStyled))
+	fmt.Fprintln(c.Out, c.boxMid())
+
+	pLine := fmt.Sprintf("  PERFIL   : %s", truncateRunes(r.ProfileName, 60))
+	fmt.Fprintln(c.Out, c.boxRow(pLine, c.Cyan(pLine)))
+
+	var statsLine string
 	if r.DryRun {
-		fmt.Fprintf(c.Out, "  Simulados  : %d | Omitidos: %d | Errores: %d\n", r.DryRunCount, r.Skipped, r.Failed)
+		statsLine = fmt.Sprintf("  RESUMEN  : Simulados=%d  |  Omitidos=%d  |  Errores=%d", r.DryRunCount, r.Skipped, r.Failed)
 	} else {
-		fmt.Fprintf(c.Out, "  Aplicados  : %d | Omitidos: %d | Errores: %d\n", r.Succeeded, r.Skipped, r.Failed)
+		statsLine = fmt.Sprintf("  RESUMEN  : Aplicados=%d  |  Omitidos=%d  |  Errores=%d", r.Succeeded, r.Skipped, r.Failed)
 	}
+	fmt.Fprintln(c.Out, c.boxRow(statsLine, c.DarkGreen(statsLine)))
+
 	if r.LogPath != "" {
-		fmt.Fprintf(c.Out, "  Log USB    : %s\n", r.LogPath)
+		logLine := fmt.Sprintf("  LOG USB  : %s", truncateRunes(r.LogPath, 60))
+		fmt.Fprintln(c.Out, c.boxRow(logLine, c.Dim(logLine)))
 	}
 	if r.NeedsReboot && !r.DryRun {
-		fmt.Fprintf(c.Out, "  %s\n", c.Yellow("AVISO: Se requiere reiniciar Windows para aplicar nombre de equipo/drivers."))
+		rebLine := "  REINICIO : Requerido para aplicar Hostname / Drivers / Grupo"
+		fmt.Fprintln(c.Out, c.boxRow(rebLine, c.Yellow(rebLine)))
 	}
-	fmt.Fprintln(c.Out, c.Cyan("========================================================================"))
+	fmt.Fprintln(c.Out, c.boxBot())
+}
+
+// ReadPrompt renders a hacker-style shell prompt and reads input.
+func (c *Console) ReadPrompt(hint string) (string, error) {
+	host := c.HostName
+	if host == "" {
+		host = "win-pc"
+	}
+	sigil := "$"
+	if c.Elevated {
+		sigil = "#"
+	}
+	prompt := fmt.Sprintf("%s%s%s ",
+		c.Matrix("zeroclic@"+strings.ToLower(host)),
+		c.Dim(":"+hint),
+		c.Cyan(sigil),
+	)
+	return c.ReadLine(prompt)
 }
 
 // ReadLine displays a prompt and returns the trimmed input line.
@@ -305,5 +431,13 @@ func (c *Console) ReadLine(prompt string) (string, error) {
 // WaitForExit pauses interactively when launched by double-click from Explorer/USB.
 func (c *Console) WaitForExit() {
 	fmt.Fprintln(c.Out)
-	_, _ = c.ReadLine("Presiona ENTER para salir...")
+	_, _ = c.ReadLine(c.Dim("Presiona ENTER para salir..."))
+}
+
+func truncateRunes(s string, max int) string {
+	if max <= 3 || utf8.RuneCountInString(s) <= max {
+		return s
+	}
+	runes := []rune(s)
+	return string(runes[:max-3]) + "..."
 }

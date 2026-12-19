@@ -29,17 +29,20 @@ type DiscoveredProfile struct {
 	Err     error
 }
 
-// Summary provides quick counts for UI display without inspecting every nested field.
+// Summary provides quick counts for UI presentation without inspecting every nested field.
 type Summary struct {
-	Users         int
-	BloatwareApps int
-	Interfaces    int
-	SharedFolders int
-	NetworkDrives int
-	DriverPaths   int
-	Printers      int
-	HasHostname   bool
-	HasCloudFix   bool
+	Users            int
+	BloatwareApps    int
+	Interfaces       int
+	SharedFolders    int
+	NetworkDrives    int
+	DriverPaths      int
+	Printers         int
+	SoftwarePackages int
+	PostCommands     int
+	HasHostname      bool
+	HasCloudFix      bool
+	HasTweaks        bool
 }
 
 // BoolOrDefault unwraps an optional *bool with a fallback default.
@@ -93,7 +96,23 @@ func (p *Profile) Summary() Summary {
 	if p.Drivers != nil {
 		s.DriverPaths = len(p.Drivers.Paths)
 	}
+	if p.Tweaks != nil && hasAnyTweak(p.Tweaks) {
+		s.HasTweaks = true
+	}
+	if p.Software != nil {
+		s.SoftwarePackages = len(p.Software.WingetPackages) + len(p.Software.LocalInstallers)
+	}
+	s.PostCommands = len(p.PostCommands)
 	return s
+}
+
+func hasAnyTweak(t *TweaksConfig) bool {
+	if t == nil {
+		return false
+	}
+	return t.ShowFileExtensions || t.ShowHiddenFiles || t.ShowDesktopThisPC ||
+		t.ClassicContextMenu || t.DisableConsumerFeatures || t.DisableTelemetry ||
+		t.DisableSleepAC || t.EnableRDP || t.AllowFirewallPing
 }
 
 // LoadProfile reads, parses (YAML or JSON), normalizes, and validates a profile file.
@@ -200,7 +219,7 @@ func Validate(p *Profile) error {
 	var errs []string
 
 	if !hasAnyProvisionAction(p) {
-		errs = append(errs, "el perfil no declara ninguna acción de aprovisionamiento (system, users, cloud_unlink, bloatware, network, shared_folders, network_drives, drivers o printers)")
+		errs = append(errs, "el perfil no declara ninguna acción de aprovisionamiento (system, users, cloud_unlink, bloatware, tweaks, network, shared_folders, network_drives, drivers, printers, software o post_commands)")
 	}
 
 	if p.System != nil {
@@ -239,6 +258,34 @@ func Validate(p *Profile) error {
 		errs = append(errs, err.Error())
 	}
 
+	if p.Software != nil {
+		for idx, id := range p.Software.WingetPackages {
+			if strings.TrimSpace(id) == "" {
+				errs = append(errs, fmt.Sprintf("software.winget_packages[%d]: ID vacío", idx))
+			}
+		}
+		for idx, inst := range p.Software.LocalInstallers {
+			if strings.TrimSpace(inst.Name) == "" {
+				errs = append(errs, fmt.Sprintf("software.local_installers[%d].name es obligatorio", idx))
+			}
+			if strings.TrimSpace(inst.Path) == "" {
+				errs = append(errs, fmt.Sprintf("software.local_installers[%d].path es obligatorio", idx))
+			}
+		}
+	}
+
+	for idx, cmd := range p.PostCommands {
+		if strings.TrimSpace(cmd.Name) == "" {
+			errs = append(errs, fmt.Sprintf("post_commands[%d].name es obligatorio", idx))
+		}
+		if strings.TrimSpace(cmd.Run) == "" {
+			errs = append(errs, fmt.Sprintf("post_commands[%d].run es obligatorio", idx))
+		}
+		if sh := strings.ToLower(strings.TrimSpace(cmd.Shell)); sh != "" && sh != "powershell" && sh != "cmd" {
+			errs = append(errs, fmt.Sprintf("post_commands[%d].shell %q inválido (usa powershell o cmd)", idx, cmd.Shell))
+		}
+	}
+
 	if len(errs) > 0 {
 		return errors.New(strings.Join(errs, "; "))
 	}
@@ -275,6 +322,15 @@ func hasAnyProvisionAction(p *Profile) bool {
 		return true
 	}
 	if len(p.Printers) > 0 {
+		return true
+	}
+	if hasAnyTweak(p.Tweaks) {
+		return true
+	}
+	if p.Software != nil && (len(p.Software.WingetPackages) > 0 || len(p.Software.LocalInstallers) > 0) {
+		return true
+	}
+	if len(p.PostCommands) > 0 {
 		return true
 	}
 	return false

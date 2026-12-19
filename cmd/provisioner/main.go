@@ -19,7 +19,7 @@ import (
 	"github.com/informatica/zeroclic/internal/ui"
 )
 
-const appVersion = "1.0.0"
+const appVersion = "1.1.0"
 
 type cliOptions struct {
 	ProfileArg  string
@@ -28,6 +28,7 @@ type cliOptions struct {
 	Auto        bool
 	Confirmed   bool
 	Validate    bool
+	NewProfile  bool
 	NoPause     bool
 	Hostname    string
 	LogFile     string
@@ -43,6 +44,7 @@ func parseFlags() cliOptions {
 	flag.BoolVar(&opts.Auto, "yes", false, "Alias de --auto")
 	flag.BoolVar(&opts.Confirmed, "confirmed", false, "Uso interno tras elevación UAC para aplicar sin re-confirmar")
 	flag.BoolVar(&opts.Validate, "validate", false, "Valida la sintaxis y esquema de los perfiles y termina")
+	flag.BoolVar(&opts.NewProfile, "new-profile", false, "Abre el asistente interactivo en CMD para crear un perfil YAML")
 	flag.BoolVar(&opts.NoPause, "no-pause", false, "No esperar ENTER al finalizar")
 	flag.StringVar(&opts.Hostname, "hostname", "", "Sobrescribe system.hostname del perfil seleccionado")
 	flag.StringVar(&opts.LogFile, "log-file", "", "Ruta personalizada del archivo de log")
@@ -62,7 +64,7 @@ func run() int {
 		return 0
 	}
 
-	useColor := sys.EnableVTProcessing()
+	useColor := sys.InitConsole("ZERO-CLIC // TERMINAL DE APROVISIONAMIENTO TI v" + appVersion)
 	con := ui.NewConsole(appVersion, useColor)
 	sysObj := sys.NewWindowsSystem()
 
@@ -80,6 +82,16 @@ func run() int {
 		con.PrintBanner(sysObj, scanDirs, opts.DryRun)
 	}
 
+	if opts.NewProfile {
+		prof, err := ui.RunProfileWizard(con, scanDirs[0])
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%s %v\n", con.Red("[!ERR]"), err)
+			maybePause(con, opts)
+			return 1
+		}
+		return executeProfileFlow(con, sysObj, opts, prof)
+	}
+
 	var selected *config.Profile
 	var err error
 	if strings.TrimSpace(opts.ProfileArg) != "" {
@@ -94,14 +106,32 @@ func run() int {
 			fmt.Fprintf(os.Stderr, "%s --auto requiere especificar --profile <archivo.yaml>\n", con.Red("Error:"))
 			return 1
 		}
-		discovered := config.DiscoverProfiles(scanDirs...)
-		var ok bool
-		selected, ok = con.SelectProfile(discovered)
-		if !ok {
-			return 0
+		for {
+			discovered := config.DiscoverProfiles(scanDirs...)
+			choice := con.SelectMenu(discovered)
+			switch choice.Kind {
+			case "exit":
+				return 0
+			case "rescan":
+				continue
+			case "new":
+				created, wizErr := ui.RunProfileWizard(con, scanDirs[0])
+				if wizErr == nil && created != nil {
+					ans, _ := con.ReadLine("¿Ejecutar/previsualizar este perfil ahora? [S/n]: ")
+					if !strings.EqualFold(ans, "n") && !strings.EqualFold(ans, "no") {
+						selected = created
+						goto runSelected
+					}
+				}
+				continue
+			case "profile":
+				selected = choice.Profile
+				goto runSelected
+			}
 		}
 	}
 
+runSelected:
 	// Trigger UAC immediately only for non-interactive/confirmed runs; interactive mode lets user preview Plan or pick Dry-Run first.
 	if !opts.DryRun && (opts.Auto || opts.Confirmed) && !sysObj.IsElevated() {
 		return relaunchAsAdmin(con, opts, selected.SourcePath)

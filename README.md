@@ -23,27 +23,38 @@ Ejecutable único de consola en **Go** (sin instalación ni dependencias externa
    - Crea la carpeta local, aplica permisos NTFS + recurso compartido SMB con permisos por cuenta/grupo.
 7. **Unidades de red (`network_drives`)**:
    - Mapeo persistente (`net use ... /persistent:yes`), credenciales opcionales (`cmdkey`), etiqueta en Explorador y registro opcional en `Default User\RunOnce` para cuentas nuevas.
-8. **Drivers (`drivers`) e Impresoras TCP/IP (`printers`)**:
+8. **Ajustes Windows (`tweaks`)**:
+   - Extensiones de archivo visibles, archivos ocultos, icono `Este equipo` en Escritorio, menú contextual clásico en Windows 11, bloqueo de apps promocionales (`DisableWindowsConsumerFeatures`), reducción de telemetría, desactivar suspensión AC, Escritorio Remoto (RDP) y Ping ICMPv4 en Firewall.
+9. **Drivers (`drivers`) e Impresoras TCP/IP (`printers`)**:
    - Inyección masiva de drivers desde rutas relativas del pendrive (`pnputil /add-driver ... /install`).
    - Creación silenciosa de puerto TCP/IP estándar, registro de driver (`.inf` del USB o integrado) y alta de impresora + predeterminada opcional.
+10. **Software (`software`) y Comandos (`post_commands`)**:
+   - Instalación silenciosa de programas vía `winget_packages` o instaladores offline `.exe`/`.msi`/`.cmd` guardados en el USB (`local_installers`), más comandos personalizados `PowerShell`/`CMD`.
 
 ## Estructura recomendada en el Pendrive USB
 
 ```text
 USB:\
 ├── provisioner.exe
+├── abrir_consola.cmd          (opcional: abre CMD verde/UTF-8 en el pendrive)
 ├── perfil_oficina.yaml        (o dentro de USB:\profiles\)
 ├── perfil_clinico.yaml
 ├── perfil_recepcion.json
 ├── drivers\
 │   └── impresoras\...
+├── installers\                (instaladores offline opcionales .exe/.msi)
 └── logs\                      (se genera automáticamente con contraseñas redactadas)
 ```
 
-## Uso rápido
+## Uso rápido en Terminal / CMD
 
-- **Modo interactivo (doble clic desde el USB)**:
-  Ejecuta `provisioner.exe`, elige el perfil de la lista, revisa el plan declarativo (`[CREAR]`, `[ACTUALIZAR]`, `[OMITIR]`) y elige Aplicar o Simular (`Dry-Run`). Si no tiene privilegios, solicita elevación UAC automáticamente.
+- **Modo interactivo (estilo consola/terminal en CMD)**:
+  Ejecuta `provisioner.exe` (o `abrir_consola.cmd`), elige el perfil de la lista o presiona `N` para crear un perfil YAML nuevo paso a paso desde el asistente en terminal, revisa el plan declarativo y elige Aplicar o Simular (`Dry-Run`). Si falta elevación, solicita UAC automáticamente.
+
+- **Crear un perfil nuevo desde asistente en CMD**:
+  ```powershell
+  .\provisioner.exe --new-profile
+  ```
 
 - **Simulación segura sin modificar el equipo**:
   ```powershell

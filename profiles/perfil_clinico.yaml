@@ -33,6 +33,16 @@ bloatware:
     - "BytedancePte.Ltd.TikTok"
     - "king.com.*"
 
+tweaks:
+  show_file_extensions: true
+  show_desktop_this_pc: true
+  disable_consumer_features: true
+  disable_telemetry: true
+  disable_sleep_ac: true
+  enable_rdp: true
+  allow_firewall_ping: true
+  apply_to_default_user: true
+
 users:
   - username: "ClinicaAdmin"
     full_name: "Soporte Clínico"

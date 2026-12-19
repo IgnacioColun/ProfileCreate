@@ -41,6 +41,15 @@ bloatware:
     - "Facebook.*"
     - "king.com.*"
 
+tweaks:
+  show_file_extensions: true
+  show_desktop_this_pc: true
+  disable_consumer_features: true
+  disable_telemetry: true
+  disable_sleep_ac: true
+  allow_firewall_ping: true
+  apply_to_default_user: true
+
 users:
   - username: "SoporteTI"
     full_name: "Administrador Local TI"
@@ -107,3 +116,19 @@ printers:
     # inf_path: ".\\drivers\\impresoras\\hp\\hpcu270u.inf"
     shared: false
     set_default: true
+
+# Descomenta esta sección para instalar software silencioso (por Winget o desde tu USB):
+# software:
+#   winget_packages:
+#     - "7zip.7zip"
+#     - "Google.Chrome"
+#   local_installers:
+#     - name: "Instalador Corporativo"
+#       path: ".\\installers\\app.msi"
+#       args: "/qn /norestart"
+
+# Descomenta para ejecutar comandos PowerShell/CMD adicionales al final:
+# post_commands:
+#   - name: "Limpiar caché DNS"
+#     shell: "cmd"
+#     run: "ipconfig /flushdns"

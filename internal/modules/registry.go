@@ -37,6 +37,12 @@ func BuildSteps(p *config.Profile) []engine.Step {
 		steps = append(steps, &BloatwareStep{Cfg: *p.Bloatware})
 	}
 
+	if p.Tweaks != nil && (p.Tweaks.ShowFileExtensions || p.Tweaks.ShowHiddenFiles || p.Tweaks.ShowDesktopThisPC ||
+		p.Tweaks.ClassicContextMenu || p.Tweaks.DisableConsumerFeatures || p.Tweaks.DisableTelemetry ||
+		p.Tweaks.DisableSleepAC || p.Tweaks.EnableRDP || p.Tweaks.AllowFirewallPing) {
+		steps = append(steps, &TweaksStep{Cfg: *p.Tweaks})
+	}
+
 	for _, u := range p.Users {
 		steps = append(steps, &LocalUserStep{User: u})
 	}
@@ -61,6 +67,19 @@ func BuildSteps(p *config.Profile) []engine.Step {
 
 	for idx, pr := range p.Printers {
 		steps = append(steps, &PrinterStep{Index: idx, Cfg: pr})
+	}
+
+	if p.Software != nil {
+		for idx, inst := range p.Software.LocalInstallers {
+			steps = append(steps, &LocalInstallerStep{Index: idx, Spec: inst})
+		}
+		for idx, pkgID := range p.Software.WingetPackages {
+			steps = append(steps, &WingetPackageStep{Index: idx, PackageID: pkgID})
+		}
+	}
+
+	for idx, cmd := range p.PostCommands {
+		steps = append(steps, &PostCommandStep{Index: idx, Cfg: cmd})
 	}
 
 	return steps
