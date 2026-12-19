@@ -1,4 +1,4 @@
-# Zero-Clic — Motor Declarativo de Post-Instalación Windows
+# ProfileCreate — Aprovisionador Declarativo de Post-Instalación Windows
 
 Ejecutable único de consola en **Go** (sin instalación ni dependencias externas) pensado para vivir en un **pendrive técnico** junto a perfiles declarativos en **YAML** o **JSON** (`perfil_oficina.yaml`, `perfil_clinico.yaml`, etc.).
 
@@ -35,7 +35,7 @@ Ejecutable único de consola en **Go** (sin instalación ni dependencias externa
 
 ```text
 USB:\
-├── provisioner.exe
+├── ProfileCreate.exe
 ├── abrir_consola.cmd          (opcional: abre CMD verde/UTF-8 en el pendrive)
 ├── perfil_oficina.yaml        (o dentro de USB:\profiles\)
 ├── perfil_clinico.yaml
@@ -49,7 +49,7 @@ USB:\
 ## Uso rápido en Terminal / CMD
 
 - **Modo interactivo (estilo consola/terminal en CMD)**:
-  Al abrir `provisioner.exe` (o `abrir_consola.cmd`), verás el menú principal en terminal para:
+  Al abrir `ProfileCreate.exe` (o `abrir_consola.cmd`), verás el menú principal en terminal para:
   - `[1]` **Usar configuración guardada**: muestra usuarios, roles, contraseñas ocultas, permisos NTFS, red e impresoras antes de aplicar o simular (`Dry-Run`).
   - `[2]` **Ver detalle completo** de cualquier configuración guardada en el pendrive.
   - `[3]` **Crear nueva configuración** y guardarla en el USB con asistente + editor completo.
@@ -59,22 +59,22 @@ USB:\
 
 - **Crear un perfil nuevo desde asistente en CMD**:
   ```powershell
-  .\provisioner.exe --new-profile
+  .\ProfileCreate.exe --new-profile
   ```
 
 - **Simulación segura sin modificar el equipo**:
   ```powershell
-  .\provisioner.exe --profile perfil_oficina.yaml --dry-run
+  .\ProfileCreate.exe --profile perfil_oficina.yaml --dry-run
   ```
 
 - **Ejecución cero-clics totalmente automática**:
   ```powershell
-  .\provisioner.exe --profile perfil_oficina.yaml --auto --hostname PC-VENTAS-04
+  .\ProfileCreate.exe --profile perfil_oficina.yaml --auto --hostname PC-VENTAS-04
   ```
 
 - **Validar sintaxis y esquema de todos los perfiles**:
   ```powershell
-  .\provisioner.exe --validate
+  .\ProfileCreate.exe --validate
   ```
 
 ## Compilación desde fuente
@@ -82,12 +82,12 @@ USB:\
 ```powershell
 go vet ./...
 go test ./...
-go build -ldflags="-s -w" -o dist\provisioner.exe ./cmd/provisioner
+go build -ldflags="-s -w" -o dist\ProfileCreate.exe ./cmd/provisioner
 ```
 
 ## Control de versiones y Releases en GitHub
 
-Cada push a `main` ejecuta las pruebas en Windows (`go vet` y `go test`) y compila el binario mediante GitHub Actions (`.github/workflows/ci-release.yml`). Al crear un tag semántico (`v*`), se publica automáticamente una Release con `provisioner.exe` y los perfiles de ejemplo empaquetados:
+Cada push a `main` ejecuta las pruebas en Windows (`go vet` y `go test`) y compila `ProfileCreate.exe` mediante GitHub Actions (`.github/workflows/ci-release.yml`). Al crear un tag semántico (`v*`), se publica automáticamente una Release con `ProfileCreate.exe` y los perfiles de ejemplo empaquetados:
 
 ```powershell
 git tag v1.0.1

@@ -37,7 +37,7 @@ func RunProfileWizard(c *Console, targetDir string) (*config.Profile, error) {
 			Version: "1.0",
 			Metadata: config.ProfileMeta{
 				Name:        strings.TrimSpace(profName),
-				Description: "Configuración personalizada Zero-Clic",
+				Description: "Configuración personalizada ProfileCreate",
 			},
 		}
 		saved, ok := RunProfileEditor(c, draft, outPath)
@@ -210,7 +210,7 @@ func RunProfileWizard(c *Console, targetDir string) (*config.Profile, error) {
 		Version: "1.0",
 		Metadata: config.ProfileMeta{
 			Name:        profName,
-			Description: "Perfil configurado desde Zero-Clic en CMD",
+			Description: "Perfil configurado desde ProfileCreate en CMD",
 		},
 		System: &config.SystemConfig{
 			Hostname:  hostname,

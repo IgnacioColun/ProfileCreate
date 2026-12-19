@@ -16,10 +16,10 @@ func (c *Console) PrintProfileDetail(p *config.Profile) {
 	}
 	fmt.Fprintln(c.Out)
 	fmt.Fprintln(c.Out, c.boxTop())
-	title := fmt.Sprintf("  FICHA DE CONFIGURACIÓN: %s", truncateRunes(p.Metadata.Name, 48))
+	title := fmt.Sprintf("  FICHA: %s", truncateRunes(p.Metadata.Name, 58))
 	fmt.Fprintln(c.Out, c.boxRow(title, c.Bold(c.Cyan(title))))
 	if p.SourcePath != "" {
-		srcLine := fmt.Sprintf("  ARCHIVO: %s", truncateRunes(filepath.Base(p.SourcePath), 62))
+		srcLine := fmt.Sprintf("  ARCHIVO: %s", truncateRunes(filepath.Base(p.SourcePath), 56))
 		fmt.Fprintln(c.Out, c.boxRow(srcLine, c.Dim(srcLine)))
 	}
 	fmt.Fprintln(c.Out, c.boxBot())
@@ -29,7 +29,7 @@ func (c *Console) PrintProfileDetail(p *config.Profile) {
 	}
 
 	// 1. Sistema
-	fmt.Fprintf(c.Out, "\n%s %s\n", c.Matrix("[SISTEMA]"), c.DarkGreen("----------------------------------------------------------------"))
+	fmt.Fprintf(c.Out, "\n%s %s\n", c.Matrix("[SISTEMA]"), c.DarkGreen(strings.Repeat("─", 59)))
 	if p.System == nil {
 		fmt.Fprintf(c.Out, "  %s\n", c.Dim("Sin cambios de sistema configurados"))
 	} else {
@@ -40,7 +40,7 @@ func (c *Console) PrintProfileDetail(p *config.Profile) {
 	}
 
 	// 2. Usuarios y permisos
-	fmt.Fprintf(c.Out, "\n%s %s\n", c.Matrix(fmt.Sprintf("[USUARIOS LOCALES Y PERMISOS (%d)]", len(p.Users))), c.DarkGreen("--------------------------------------------"))
+	fmt.Fprintf(c.Out, "\n%s %s\n", c.Matrix(fmt.Sprintf("[USUARIOS LOCALES Y PERMISOS (%d)]", len(p.Users))), c.DarkGreen(strings.Repeat("─", 34)))
 	if len(p.Users) == 0 {
 		fmt.Fprintf(c.Out, "  %s\n", c.Dim("Sin usuarios locales configurados"))
 	} else {
@@ -79,7 +79,7 @@ func (c *Console) PrintProfileDetail(p *config.Profile) {
 	}
 
 	// 3. Nube & Bloatware
-	fmt.Fprintf(c.Out, "\n%s %s\n", c.Matrix("[NUBE / BLOATWARE]"), c.DarkGreen("--------------------------------------------------------"))
+	fmt.Fprintf(c.Out, "\n%s %s\n", c.Matrix("[NUBE / BLOATWARE]"), c.DarkGreen(strings.Repeat("─", 50)))
 	if p.CloudUnlink == nil {
 		fmt.Fprintf(c.Out, "  OneDrive    : %s\n", c.Dim("No configurado"))
 	} else {
@@ -99,7 +99,7 @@ func (c *Console) PrintProfileDetail(p *config.Profile) {
 	}
 
 	// 4. Tweaks
-	fmt.Fprintf(c.Out, "\n%s %s\n", c.Matrix("[AJUSTES WINDOWS]"), c.DarkGreen("---------------------------------------------------------"))
+	fmt.Fprintf(c.Out, "\n%s %s\n", c.Matrix("[AJUSTES WINDOWS]"), c.DarkGreen(strings.Repeat("─", 51)))
 	tweakList := activeTweakNames(p.Tweaks)
 	if len(tweakList) == 0 {
 		fmt.Fprintf(c.Out, "  %s\n", c.Dim("Sin ajustes adicionales"))
@@ -108,7 +108,7 @@ func (c *Console) PrintProfileDetail(p *config.Profile) {
 	}
 
 	// 5. Red, Compartidas, Unidades
-	fmt.Fprintf(c.Out, "\n%s %s\n", c.Matrix("[RED, CARPETAS COMPARTIDAS Y UNIDADES]"), c.DarkGreen("-----------------------------------"))
+	fmt.Fprintf(c.Out, "\n%s %s\n", c.Matrix("[RED, COMPARTIDAS Y UNIDADES]"), c.DarkGreen(strings.Repeat("─", 39)))
 	if p.Network == nil || len(p.Network.Interfaces) == 0 {
 		fmt.Fprintf(c.Out, "  Red IPv4    : %s\n", c.Dim("Sin cambios de red"))
 	} else {
@@ -133,7 +133,7 @@ func (c *Console) PrintProfileDetail(p *config.Profile) {
 	}
 
 	// 6. Drivers, Impresoras, Software
-	fmt.Fprintf(c.Out, "\n%s %s\n", c.Matrix("[DRIVERS, IMPRESORAS Y SOFTWARE]"), c.DarkGreen("------------------------------------------"))
+	fmt.Fprintf(c.Out, "\n%s %s\n", c.Matrix("[DRIVERS, IMPRESORAS Y SOFTWARE]"), c.DarkGreen(strings.Repeat("─", 36)))
 	if p.Drivers != nil && len(p.Drivers.Paths) > 0 {
 		fmt.Fprintf(c.Out, "  Drivers USB : %s\n", strings.Join(p.Drivers.Paths, ", "))
 	}
@@ -163,7 +163,7 @@ func (c *Console) PrintProfileDetail(p *config.Profile) {
 	if len(p.PostCommands) > 0 {
 		fmt.Fprintf(c.Out, "  Comandos    : %d comando(s) personalizado(s)\n", len(p.PostCommands))
 	}
-	fmt.Fprintln(c.Out, c.DarkGreen("----------------------------------------------------------------------------"))
+	fmt.Fprintln(c.Out, c.hline())
 }
 
 func activeTweakNames(t *config.TweaksConfig) []string {

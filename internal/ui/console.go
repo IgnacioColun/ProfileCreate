@@ -21,7 +21,7 @@ type MenuChoice struct {
 	Profile *config.Profile
 }
 
-// Console renders a Matrix/Hacker-style tactical CMD interface, interactive selector, and live progress bars.
+// Console renders a clean hacker-style CMD terminal UI, interactive selector, and live progress bars.
 type Console struct {
 	In       *bufio.Reader
 	Out      io.Writer
@@ -31,13 +31,6 @@ type Console struct {
 	Elevated bool
 }
 
-// ClearScreen clears the Windows console cleanly when interactive ANSI VT is enabled.
-func (c *Console) ClearScreen() {
-	if c.UseColor {
-		fmt.Fprint(c.Out, "\x1b[2J\x1b[H")
-	}
-}
-
 // NewConsole constructs a Console attached to stdin/stdout.
 func NewConsole(version string, useColor bool) *Console {
 	return &Console{
@@ -45,6 +38,13 @@ func NewConsole(version string, useColor bool) *Console {
 		Out:      os.Stdout,
 		UseColor: useColor,
 		Version:  version,
+	}
+}
+
+// ClearScreen clears the Windows console cleanly when interactive ANSI VT is enabled.
+func (c *Console) ClearScreen() {
+	if c.UseColor {
+		fmt.Fprint(c.Out, "\x1b[2J\x1b[H")
 	}
 }
 
@@ -64,18 +64,22 @@ func (c *Console) Red(s string) string       { return c.c("91", s) }
 func (c *Console) Cyan(s string) string      { return c.c("96", s) }
 func (c *Console) Dim(s string) string       { return c.c("90", s) }
 
-const hudInnerWidth = 74
+const hudInnerWidth = 68
+
+func (c *Console) hline() string {
+	return c.DarkGreen(strings.Repeat("─", hudInnerWidth+2))
+}
 
 func (c *Console) boxTop() string {
-	return c.DarkGreen("╔" + strings.Repeat("═", hudInnerWidth) + "╗")
+	return c.DarkGreen("┌" + strings.Repeat("─", hudInnerWidth) + "┐")
 }
 
 func (c *Console) boxMid() string {
-	return c.DarkGreen("╠" + strings.Repeat("═", hudInnerWidth) + "╣")
+	return c.DarkGreen("├" + strings.Repeat("─", hudInnerWidth) + "┤")
 }
 
 func (c *Console) boxBot() string {
-	return c.DarkGreen("╚" + strings.Repeat("═", hudInnerWidth) + "╝")
+	return c.DarkGreen("└" + strings.Repeat("─", hudInnerWidth) + "┘")
 }
 
 func (c *Console) boxRow(rawPlain string, styled string) string {
@@ -84,65 +88,61 @@ func (c *Console) boxRow(rawPlain string, styled string) string {
 	if rLen < hudInnerWidth {
 		pad = strings.Repeat(" ", hudInnerWidth-rLen)
 	}
-	return c.DarkGreen("║") + styled + pad + c.DarkGreen("║")
+	return c.DarkGreen("│") + styled + pad + c.DarkGreen("│")
 }
 
-// PrintBanner renders the Hacker/Cyber terminal HUD and live host telemetry.
+// PrintBanner renders the clean ProfileCreate ASCII header and host telemetry inside 70 columns.
 func (c *Console) PrintBanner(s sys.System, scanDirs []string, dryRun bool) {
 	host, _ := s.GetHostname()
 	wg, _ := s.GetWorkgroup()
 	osInfo := s.GetOSInfo()
-	mac := s.GetPrimaryMAC()
 	c.HostName = host
 	c.Elevated = s.IsElevated()
 
-	privPlain := "PRIV: ADMIN/ROOT ELEVATED"
+	privPlain := "ADMIN/ROOT"
 	privStyled := c.Matrix(privPlain)
 	if !c.Elevated {
 		if dryRun {
-			privPlain = "PRIV: USER (MODO SIMULACION DRY-RUN)"
-			privStyled = c.Yellow(privPlain)
+			privPlain = "USER (DRY-RUN)"
 		} else {
-			privPlain = "PRIV: USER (UAC SE SOLICITARA AL APLICAR)"
-			privStyled = c.Yellow(privPlain)
+			privPlain = "USER (UAC al aplicar)"
 		}
+		privStyled = c.Yellow(privPlain)
 	}
 
 	logo := []string{
-		"   ███████╗███████╗██████╗  ██████╗        ██████╗██╗     ██╗ ██████╗",
-		"   ╚══███╔╝██╔════╝██╔══██╗██╔═══██╗      ██╔════╝██║     ██║██╔════╝",
-		"     ███╔╝ █████╗  ██████╔╝██║   ██║█████╗██║     ██║     ██║██║     ",
-		"    ███╔╝  ██╔══╝  ██╔══██╗██║   ██║╚════╝██║     ██║     ██║██║     ",
-		"   ███████╗███████╗██║  ██║╚██████╔╝      ╚██████╗███████╗██║╚██████╗",
-		"   ╚══════╝╚══════╝╚═╝  ╚═╝ ╚═════╝        ╚═════╝╚══════╝╚═╝ ╚═════╝",
+		"     ____             __ _ _         ______                __",
+		"    / __ \\_________  / _(_) /__     / ____/_______  ____ _/ /____",
+		"   / /_/ / ___/ __ \\/ /_/ / / _ \\  / /   / ___/ _ \\/ __ `/ __/ _ \\",
+		"  / ____/ /  / /_/ / __/ / /  __/ / /___/ /  /  __/ /_/ / /_/  __/",
+		" /_/   /_/   \\____/_/ /_/_/\\___/  \\____/_/   \\___/\\__,_/\\__/\\___/",
 	}
 
-	subPlain := fmt.Sprintf("  >> USB ZERO-CLICK PROVISIONER v%s // MOTOR DECLARATIVO WINDOWS <<", c.Version)
-	nodePlain := fmt.Sprintf("  [NODE] %-15s  [WG] %-12s  [MAC] %s", host, wg, mac)
-	osPlain := fmt.Sprintf("  [OS  ] %s", truncateRunes(osInfo, 64))
-	privLinePlain := fmt.Sprintf("  [%s]", privPlain)
-	usbPlain := fmt.Sprintf("  [USB ] %s", truncateRunes(strings.Join(scanDirs, " | "), 64))
+	subPlain := fmt.Sprintf("  ProfileCreate v%s // Aprovisionador Declarativo Windows USB", c.Version)
+	hostText := padRightRunes(truncateRunes(host+" ("+wg+")", 17), 17)
+	osText := truncateRunes(osInfo, 33)
+	hostLine := fmt.Sprintf("  Equipo : %s SO : %s", hostText, osText)
+
+	usbPath := compactPathEnd(strings.Join(scanDirs, " | "), 27)
+	privPadded := padRightRunes(truncateRunes(privPlain, 21), 21)
+	privPadSpaces := strings.Repeat(" ", maxInt(0, 21-utf8.RuneCountInString(truncateRunes(privPlain, 21))))
+	privUsbPlain := fmt.Sprintf("  Acceso : %s USB : %s", privPadded, usbPath)
+	privUsbStyled := fmt.Sprintf("  Acceso : %s%s USB : %s", privStyled, privPadSpaces, c.Dim(usbPath))
 
 	fmt.Fprintln(c.Out)
 	fmt.Fprintln(c.Out, c.boxTop())
-	for i, line := range logo {
-		styled := c.Matrix(line)
-		if i >= 4 {
-			styled = c.Cyan(line)
-		}
-		fmt.Fprintln(c.Out, c.boxRow(line, styled))
+	for _, line := range logo {
+		fmt.Fprintln(c.Out, c.boxRow(line, c.Matrix(line)))
 	}
 	fmt.Fprintln(c.Out, c.boxMid())
 	fmt.Fprintln(c.Out, c.boxRow(subPlain, c.Bold(c.Cyan(subPlain))))
 	fmt.Fprintln(c.Out, c.boxMid())
-	fmt.Fprintln(c.Out, c.boxRow(nodePlain, c.DarkGreen(nodePlain)))
-	fmt.Fprintln(c.Out, c.boxRow(osPlain, c.DarkGreen(osPlain)))
-	fmt.Fprintln(c.Out, c.boxRow(privLinePlain, "  ["+privStyled+"]"))
-	fmt.Fprintln(c.Out, c.boxRow(usbPlain, c.Dim(usbPlain)))
+	fmt.Fprintln(c.Out, c.boxRow(hostLine, c.DarkGreen(hostLine)))
+	fmt.Fprintln(c.Out, c.boxRow(privUsbPlain, privUsbStyled))
 	fmt.Fprintln(c.Out, c.boxBot())
 }
 
-// SelectMenu presents the classic interactive CMD main menu alongside discovered USB profiles.
+// SelectMenu presents the compact USB profile table and the main action menu.
 func (c *Console) SelectMenu(discovered []config.DiscoveredProfile) MenuChoice {
 	var valid []*config.Profile
 	var invalid []config.DiscoveredProfile
@@ -156,43 +156,38 @@ func (c *Console) SelectMenu(discovered []config.DiscoveredProfile) MenuChoice {
 	}
 
 	fmt.Fprintln(c.Out)
-	fmt.Fprintf(c.Out, "%s %s\n", c.Matrix("[USB ]"), c.Bold("CONFIGURACIONES GUARDADAS DETECTADAS:"))
-	fmt.Fprintln(c.Out, c.DarkGreen("----------------------------------------------------------------------------"))
+	fmt.Fprintf(c.Out, "%s %s\n", c.Matrix("[USB]"), c.Bold("PERFILES GUARDADOS"))
+	fmt.Fprintln(c.Out, c.hline())
 
 	if len(valid) == 0 {
-		fmt.Fprintf(c.Out, "  %s No hay configuraciones guardadas en el pendrive todavía.\n", c.Yellow("[!]"))
-		fmt.Fprintf(c.Out, "  %s Elige %s para crear y guardar tu primera configuración.\n", c.Dim("Tip:"), c.Cyan("[3]"))
+		fmt.Fprintf(c.Out, "  %s Sin perfiles en esta carpeta. Usa %s para crear uno.\n", c.Yellow("[!]"), c.Cyan("[3]"))
 	} else {
 		for i, p := range valid {
-			fmt.Fprintf(c.Out, "  %s %s %s\n",
+			nameCol := padRightRunes(truncateRunes(p.Metadata.Name, 23), 23)
+			fileCol := padRightRunes(truncateRunes(filepath.Base(p.SourcePath), 21), 21)
+			badgeCol := truncateRunes(formatCompactBadges(p.Summary()), 17)
+			fmt.Fprintf(c.Out, "  %s %s %s %s\n",
 				c.Matrix(fmt.Sprintf("[%02d]", i+1)),
-				c.Bold(c.Cyan(p.Metadata.Name)),
-				c.Dim(":: "+filepath.Base(p.SourcePath)),
+				c.Cyan(nameCol),
+				c.Dim(fileCol),
+				c.DarkGreen(badgeCol),
 			)
-			if p.Metadata.Description != "" {
-				fmt.Fprintf(c.Out, "       %s\n", p.Metadata.Description)
-			}
-			fmt.Fprintf(c.Out, "       %s\n", c.DarkGreen(formatBadges(p.Summary())))
 		}
 	}
 
 	if len(invalid) > 0 {
 		fmt.Fprintln(c.Out)
-		fmt.Fprintf(c.Out, "%s %s\n", c.Red("[ERR ]"), c.Red("Archivos con errores de sintaxis/validación:"))
+		fmt.Fprintf(c.Out, "  %s Perfiles con error en USB:\n", c.Red("[ERR]"))
 		for _, inv := range invalid {
-			fmt.Fprintf(c.Out, "  %s %s -> %v\n", c.Red("[!]"), filepath.Base(inv.Path), inv.Err)
+			fmt.Fprintf(c.Out, "  %s %s -> %s\n", c.Red("[!]"), filepath.Base(inv.Path), truncateRunes(inv.Err.Error(), 50))
 		}
 	}
 
-	fmt.Fprintln(c.Out, c.DarkGreen("----------------------------------------------------------------------------"))
-	fmt.Fprintf(c.Out, "%s %s\n", c.Matrix("[MENU]"), c.Bold("¿QUÉ DESEAS HACER?"))
-	fmt.Fprintf(c.Out, "  %s Usar configuración guardada %s\n", c.Matrix("[1]"), c.Dim("(ver usuarios/permisos y aplicar en este PC)"))
-	fmt.Fprintf(c.Out, "  %s Ver detalle completo         %s\n", c.Cyan("[2]"), c.Dim("(usuarios, claves, permisos, red, impresoras)"))
-	fmt.Fprintf(c.Out, "  %s Crear nueva configuración    %s\n", c.Cyan("[3]"), c.Dim("(configurar usuarios/ajustes y guardar en USB)"))
-	fmt.Fprintf(c.Out, "  %s Editar configuración         %s\n", c.Cyan("[4]"), c.Dim("(agregar/modificar usuarios, permisos, red...)"))
-	fmt.Fprintf(c.Out, "  %s Eliminar configuración       %s   %s Re-escanear   %s Salir\n\n",
-		c.Red("[5]"), c.Dim("(borrar del USB)"), c.Cyan("[R]"), c.Dim("[0]"),
-	)
+	fmt.Fprintln(c.Out, c.hline())
+	fmt.Fprintf(c.Out, "%s %s\n", c.Matrix("[MENU]"), c.Bold("ACCIONES"))
+	fmt.Fprintf(c.Out, "  %s Aplicar configuración guardada   %s Ver detalle completo\n", c.Matrix("[1]"), c.Cyan("[2]"))
+	fmt.Fprintf(c.Out, "  %s Crear nueva configuración       %s Editar configuración\n", c.Cyan("[3]"), c.Cyan("[4]"))
+	fmt.Fprintf(c.Out, "  %s Eliminar del USB   %s Re-escanear   %s Salir\n\n", c.Red("[5]"), c.Cyan("[R]"), c.Dim("[0]"))
 
 	for {
 		ans, err := c.ReadPrompt("opción")
@@ -209,25 +204,25 @@ func (c *Console) SelectMenu(discovered []config.DiscoveredProfile) MenuChoice {
 			return MenuChoice{Kind: "create"}
 		case "1":
 			if len(valid) == 0 {
-				fmt.Fprintln(c.Out, c.Yellow("[!] Primero crea una configuración con [3]."))
+				fmt.Fprintln(c.Out, c.Yellow("[!] Primero crea un perfil con [3]."))
 				continue
 			}
-			if prof, ok := c.pickProfile(valid, "usar en este PC"); ok {
+			if prof, ok := c.pickProfile(valid, "aplicar"); ok {
 				return MenuChoice{Kind: "use", Profile: prof}
 			}
 			return MenuChoice{Kind: "rescan"}
 		case "2":
 			if len(valid) == 0 {
-				fmt.Fprintln(c.Out, c.Yellow("[!] No hay configuraciones para inspeccionar."))
+				fmt.Fprintln(c.Out, c.Yellow("[!] No hay perfiles para inspeccionar."))
 				continue
 			}
-			if prof, ok := c.pickProfile(valid, "ver detalle completo"); ok {
+			if prof, ok := c.pickProfile(valid, "ver detalle"); ok {
 				return MenuChoice{Kind: "detail", Profile: prof}
 			}
 			return MenuChoice{Kind: "rescan"}
 		case "4":
 			if len(valid) == 0 {
-				fmt.Fprintln(c.Out, c.Yellow("[!] No hay configuraciones para editar."))
+				fmt.Fprintln(c.Out, c.Yellow("[!] No hay perfiles para editar."))
 				continue
 			}
 			if prof, ok := c.pickProfile(valid, "editar"); ok {
@@ -236,10 +231,10 @@ func (c *Console) SelectMenu(discovered []config.DiscoveredProfile) MenuChoice {
 			return MenuChoice{Kind: "rescan"}
 		case "5":
 			if len(valid) == 0 {
-				fmt.Fprintln(c.Out, c.Yellow("[!] No hay configuraciones para eliminar."))
+				fmt.Fprintln(c.Out, c.Yellow("[!] No hay perfiles para eliminar."))
 				continue
 			}
-			if prof, ok := c.pickProfile(valid, "eliminar del USB"); ok {
+			if prof, ok := c.pickProfile(valid, "eliminar"); ok {
 				return MenuChoice{Kind: "delete", Profile: prof}
 			}
 			return MenuChoice{Kind: "rescan"}
@@ -254,7 +249,7 @@ func (c *Console) pickProfile(valid []*config.Profile, actionLabel string) (*con
 		return valid[0], true
 	}
 	for {
-		ans, err := c.ReadLine(c.Cyan(fmt.Sprintf("  Número de configuración para %s [01..%02d, 0=volver]: ", actionLabel, len(valid))))
+		ans, err := c.ReadLine(c.Cyan(fmt.Sprintf("  Número de perfil para %s [01..%02d, 0=volver]: ", actionLabel, len(valid))))
 		if err != nil || strings.TrimSpace(ans) == "0" {
 			return nil, false
 		}
@@ -266,55 +261,31 @@ func (c *Console) pickProfile(valid []*config.Profile, actionLabel string) (*con
 	}
 }
 
-func formatBadges(s config.Summary) string {
+func formatCompactBadges(s config.Summary) string {
 	var parts []string
-	if s.HasHostname {
-		parts = append(parts, "[HOST]")
-	}
-	if s.HasCloudFix {
-		parts = append(parts, "[ONEDRIVE:OFF]")
-	}
-	if s.BloatwareApps > 0 {
-		parts = append(parts, fmt.Sprintf("[BLOAT:-%d]", s.BloatwareApps))
-	}
-	if s.HasTweaks {
-		parts = append(parts, "[TWEAKS]")
-	}
 	if s.Users > 0 {
-		parts = append(parts, fmt.Sprintf("[USERS:%d]", s.Users))
+		parts = append(parts, fmt.Sprintf("%du", s.Users))
 	}
 	if s.Interfaces > 0 {
-		parts = append(parts, fmt.Sprintf("[NET:%d]", s.Interfaces))
-	}
-	if s.SharedFolders > 0 {
-		parts = append(parts, fmt.Sprintf("[SMB:%d]", s.SharedFolders))
-	}
-	if s.NetworkDrives > 0 {
-		parts = append(parts, fmt.Sprintf("[MAP:%d]", s.NetworkDrives))
-	}
-	if s.DriverPaths > 0 {
-		parts = append(parts, fmt.Sprintf("[DRV:%d]", s.DriverPaths))
+		parts = append(parts, "Red")
 	}
 	if s.Printers > 0 {
-		parts = append(parts, fmt.Sprintf("[PRN:%d]", s.Printers))
+		parts = append(parts, "Imp")
 	}
-	if s.SoftwarePackages > 0 {
-		parts = append(parts, fmt.Sprintf("[APP:%d]", s.SoftwarePackages))
-	}
-	if s.PostCommands > 0 {
-		parts = append(parts, fmt.Sprintf("[CMD:%d]", s.PostCommands))
+	if s.HasCloudFix {
+		parts = append(parts, "1Drv")
 	}
 	if len(parts) == 0 {
-		return "[VACIO]"
+		return "[Cfg]"
 	}
-	return strings.Join(parts, " ")
+	return "[" + strings.Join(parts, "|") + "]"
 }
 
 // PrintPlan renders the evaluated PlanResult list cleanly before execution.
 func (c *Console) PrintPlan(p *config.Profile, planned []engine.PlannedStep) {
 	fmt.Fprintln(c.Out)
 	fmt.Fprintf(c.Out, "%s %s\n", c.Matrix("[PLAN]"), c.Bold(c.Cyan(p.Metadata.Name)))
-	fmt.Fprintln(c.Out, c.DarkGreen("----------------------------------------------------------------------------"))
+	fmt.Fprintln(c.Out, c.hline())
 	for i, ps := range planned {
 		badge := c.formatActionBadge(ps.Plan.Action)
 		if ps.Err != nil {
@@ -330,7 +301,7 @@ func (c *Console) PrintPlan(p *config.Profile, planned []engine.PlannedStep) {
 			fmt.Fprintf(c.Out, "        %s %s\n", c.DarkGreen(">"), c.Dim(d))
 		}
 	}
-	fmt.Fprintln(c.Out, c.DarkGreen("----------------------------------------------------------------------------"))
+	fmt.Fprintln(c.Out, c.hline())
 }
 
 func (c *Console) formatActionBadge(a engine.ActionKind) string {
@@ -361,8 +332,8 @@ func (c *Console) ConfirmExecution(defaultDryRun bool) string {
 		return "dry-run"
 	}
 	fmt.Fprintln(c.Out)
-	fmt.Fprintf(c.Out, "  %s %s\n", c.Matrix("[1]"), c.Bold("EJECUTAR APROVISIONAMIENTO REAL (solicitará UAC si falta)"))
-	fmt.Fprintf(c.Out, "  %s %s\n", c.Yellow("[2]"), "SIMULAR EN MODO DRY-RUN (sin modificar el equipo)")
+	fmt.Fprintf(c.Out, "  %s %s\n", c.Matrix("[1]"), c.Bold("EJECUTAR APROVISIONAMIENTO REAL (UAC si falta)"))
+	fmt.Fprintf(c.Out, "  %s %s\n", c.Yellow("[2]"), "SIMULAR EN MODO DRY-RUN (sin modificar el PC)")
 	fmt.Fprintf(c.Out, "  %s %s\n\n", c.Dim("[0]"), "Volver al menú principal")
 	for {
 		ans, err := c.ReadPrompt("acción [1]")
@@ -385,11 +356,11 @@ type ConsoleObserver struct {
 }
 
 func (o *ConsoleObserver) OnStepStart(idx, total int, ps engine.PlannedStep) {
-	bar := renderBar(idx, total, 12)
-	fmt.Fprintf(o.Con.Out, "  %s %s %-44s ",
+	bar := renderBar(idx, total, 10)
+	fmt.Fprintf(o.Con.Out, "  %s %s %-38s ",
 		o.Con.DarkGreen(fmt.Sprintf("[%02d/%02d]", idx, total)),
 		o.Con.Matrix(bar),
-		truncateRunes(ps.Step.Title(), 44),
+		truncateRunes(ps.Step.Title(), 38),
 	)
 }
 
@@ -433,46 +404,46 @@ func (c *Console) PrintReport(r engine.ExecutionReport) {
 		statusPlain = fmt.Sprintf("  [!] APROVISIONAMIENTO FINALIZADO CON ERRORES (%s)", elapsed)
 		statusStyled = c.Red(c.Bold(statusPlain))
 	} else {
-		statusPlain = fmt.Sprintf("  [+] EQUIPO APROVISIONADO Y LISTO PARA PRODUCCIÓN (%s)", elapsed)
+		statusPlain = fmt.Sprintf("  [+] EQUIPO APROVISIONADO Y LISTO (%s)", elapsed)
 		statusStyled = c.Matrix(c.Bold(statusPlain))
 	}
 	fmt.Fprintln(c.Out, c.boxRow(statusPlain, statusStyled))
 	fmt.Fprintln(c.Out, c.boxMid())
 
-	pLine := fmt.Sprintf("  PERFIL   : %s", truncateRunes(r.ProfileName, 60))
+	pLine := fmt.Sprintf("  PERFIL  : %s", truncateRunes(r.ProfileName, 54))
 	fmt.Fprintln(c.Out, c.boxRow(pLine, c.Cyan(pLine)))
 
 	var statsLine string
 	if r.DryRun {
-		statsLine = fmt.Sprintf("  RESUMEN  : Simulados=%d  |  Omitidos=%d  |  Errores=%d", r.DryRunCount, r.Skipped, r.Failed)
+		statsLine = fmt.Sprintf("  RESUMEN : Simulados=%d  |  Omitidos=%d  |  Errores=%d", r.DryRunCount, r.Skipped, r.Failed)
 	} else {
-		statsLine = fmt.Sprintf("  RESUMEN  : Aplicados=%d  |  Omitidos=%d  |  Errores=%d", r.Succeeded, r.Skipped, r.Failed)
+		statsLine = fmt.Sprintf("  RESUMEN : Aplicados=%d  |  Omitidos=%d  |  Errores=%d", r.Succeeded, r.Skipped, r.Failed)
 	}
 	fmt.Fprintln(c.Out, c.boxRow(statsLine, c.DarkGreen(statsLine)))
 
 	if r.LogPath != "" {
-		logLine := fmt.Sprintf("  LOG USB  : %s", truncateRunes(r.LogPath, 60))
+		logLine := fmt.Sprintf("  LOG USB : %s", compactPathEnd(r.LogPath, 54))
 		fmt.Fprintln(c.Out, c.boxRow(logLine, c.Dim(logLine)))
 	}
 	if r.NeedsReboot && !r.DryRun {
-		rebLine := "  REINICIO : Requerido para aplicar Hostname / Drivers / Grupo"
+		rebLine := "  REINICIO: Requerido para Hostname / Drivers / Grupo"
 		fmt.Fprintln(c.Out, c.boxRow(rebLine, c.Yellow(rebLine)))
 	}
 	fmt.Fprintln(c.Out, c.boxBot())
 }
 
-// ReadPrompt renders a hacker-style shell prompt and reads input.
+// ReadPrompt renders a clean ProfileCreate terminal prompt and reads input.
 func (c *Console) ReadPrompt(hint string) (string, error) {
 	host := c.HostName
 	if host == "" {
-		host = "win-pc"
+		host = "pc"
 	}
 	sigil := "$"
 	if c.Elevated {
 		sigil = "#"
 	}
 	prompt := fmt.Sprintf("%s%s%s ",
-		c.Matrix("zeroclic@"+strings.ToLower(host)),
+		c.Matrix("profilecreate@"+strings.ToLower(host)),
 		c.Dim(":"+hint),
 		c.Cyan(sigil),
 	)
@@ -493,7 +464,7 @@ func (c *Console) ReadLine(prompt string) (string, error) {
 // WaitForExit pauses interactively when launched by double-click from Explorer/USB.
 func (c *Console) WaitForExit() {
 	fmt.Fprintln(c.Out)
-	_, _ = c.ReadLine(c.Dim("Presiona ENTER para salir..."))
+	_, _ = c.ReadLine(c.Dim("Presiona ENTER para continuar..."))
 }
 
 func truncateRunes(s string, max int) string {
@@ -502,4 +473,27 @@ func truncateRunes(s string, max int) string {
 	}
 	runes := []rune(s)
 	return string(runes[:max-3]) + "..."
+}
+
+func padRightRunes(s string, width int) string {
+	n := utf8.RuneCountInString(s)
+	if n >= width {
+		return s
+	}
+	return s + strings.Repeat(" ", width-n)
+}
+
+func compactPathEnd(s string, max int) string {
+	if max <= 4 || utf8.RuneCountInString(s) <= max {
+		return s
+	}
+	runes := []rune(s)
+	return "..." + string(runes[len(runes)-(max-3):])
+}
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
 }

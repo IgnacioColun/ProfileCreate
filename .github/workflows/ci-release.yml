@@ -29,22 +29,22 @@ jobs:
           go vet ./...
           go test -v ./...
 
-      - name: Build standalone provisioner.exe
+      - name: Build standalone ProfileCreate.exe
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          go build -ldflags="-s -w" -o dist/provisioner.exe ./cmd/provisioner
+          go build -ldflags="-s -w" -o dist/ProfileCreate.exe ./cmd/provisioner
           Copy-Item profiles/* dist/ -Force
           Copy-Item scripts/abrir_consola.cmd dist/ -Force
-          ./dist/provisioner.exe --version
-          ./dist/provisioner.exe --validate --profiles-dir dist
+          ./dist/ProfileCreate.exe --version
+          ./dist/ProfileCreate.exe --validate --profiles-dir dist
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: provisioner-windows-amd64
+          name: ProfileCreate-windows-amd64
           path: |
-            dist/provisioner.exe
+            dist/ProfileCreate.exe
             dist/abrir_consola.cmd
             dist/*.yaml
             dist/*.json
@@ -57,9 +57,9 @@ jobs:
         run: |
           $tag = "${{ github.ref_name }}"
           $zipName = "ProfileCreate-$tag-windows-amd64.zip"
-          Compress-Archive -Path dist/provisioner.exe, dist/abrir_consola.cmd, dist/*.yaml, dist/*.json, README.md, LICENSE -DestinationPath $zipName -Force
+          Compress-Archive -Path dist/ProfileCreate.exe, dist/abrir_consola.cmd, dist/*.yaml, dist/*.json, README.md, LICENSE -DestinationPath $zipName -Force
           if (gh release view $tag 2>$null) {
-            gh release upload $tag dist/provisioner.exe $zipName --clobber
+            gh release upload $tag dist/ProfileCreate.exe $zipName --clobber
           } else {
-            gh release create $tag dist/provisioner.exe $zipName --title "ProfileCreate (Zero-Clic) $tag" --generate-notes
+            gh release create $tag dist/ProfileCreate.exe $zipName --title "ProfileCreate $tag" --generate-notes
           }

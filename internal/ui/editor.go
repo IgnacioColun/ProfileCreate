@@ -46,9 +46,9 @@ func RunProfileEditor(c *Console, initial *config.Profile, defaultTargetPath str
 	for {
 		c.ClearScreen()
 		fmt.Fprintln(c.Out, c.boxTop())
-		hdr := fmt.Sprintf("  EDITOR DE PERFIL: %s", truncateRunes(draft.Metadata.Name, 54))
+		hdr := fmt.Sprintf("  EDITOR: %s", truncateRunes(draft.Metadata.Name, 58))
 		fmt.Fprintln(c.Out, c.boxRow(hdr, c.Bold(c.Cyan(hdr))))
-		fileLine := fmt.Sprintf("  ARCHIVO: %s", truncateRunes(filepath.Base(targetPath), 62))
+		fileLine := fmt.Sprintf("  ARCHIVO: %s", truncateRunes(filepath.Base(targetPath), 56))
 		fmt.Fprintln(c.Out, c.boxRow(fileLine, c.Dim(fileLine)))
 		fmt.Fprintln(c.Out, c.boxBot())
 
@@ -89,7 +89,7 @@ func RunProfileEditor(c *Console, initial *config.Profile, defaultTargetPath str
 		fmt.Fprintf(c.Out, "  %s Carpetas compartidas y Unidades de red  %s\n", c.Matrix("[7]"), c.Dim(fmt.Sprintf("(%d SMB / %d unidades)", len(draft.SharedFolders), len(draft.NetworkDrives))))
 		fmt.Fprintf(c.Out, "  %s Impresoras TCP/IP y Drivers USB         %s\n", c.Matrix("[8]"), c.Dim(fmt.Sprintf("(%d impresoras / %d drivers)", len(draft.Printers), drvCount)))
 		fmt.Fprintf(c.Out, "  %s Software (Winget / USB) y Comandos      %s\n", c.Matrix("[9]"), c.Dim(fmt.Sprintf("(%d apps / %d cmds)", appCount, len(draft.PostCommands))))
-		fmt.Fprintln(c.Out, c.DarkGreen("----------------------------------------------------------------------------"))
+		fmt.Fprintln(c.Out, c.hline())
 		saveBadge := c.Matrix("[G] Guardar en USB")
 		if dirty {
 			saveBadge = c.Yellow("[G] GUARDAR CAMBIOS EN USB (pendiente)")
@@ -210,7 +210,7 @@ func editUsersMenu(c *Console, p *config.Profile) {
 	for {
 		c.ClearScreen()
 		fmt.Fprintln(c.Out, c.Matrix(">> EDITOR DE USUARIOS LOCALES Y PERMISOS <<"))
-		fmt.Fprintln(c.Out, c.DarkGreen("----------------------------------------------------------------------------"))
+		fmt.Fprintln(c.Out, c.hline())
 		if len(p.Users) == 0 {
 			fmt.Fprintln(c.Out, c.Dim("  (No hay usuarios definidos todavía)"))
 		} else {
@@ -230,7 +230,7 @@ func editUsersMenu(c *Console, p *config.Profile) {
 				)
 			}
 		}
-		fmt.Fprintln(c.Out, c.DarkGreen("----------------------------------------------------------------------------"))
+		fmt.Fprintln(c.Out, c.hline())
 		fmt.Fprintf(c.Out, "  %s Agregar usuario   %s Editar usuario   %s Eliminar usuario   %s Volver\n\n",
 			c.Matrix("[A]"), c.Cyan("[E]"), c.Red("[D]"), c.Dim("[0]"),
 		)

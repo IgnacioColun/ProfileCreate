@@ -19,7 +19,7 @@ import (
 	"github.com/informatica/zeroclic/internal/ui"
 )
 
-const appVersion = "1.2.0"
+const appVersion = "1.3.0"
 
 type cliOptions struct {
 	ProfileArg  string
@@ -60,11 +60,11 @@ func main() {
 func run() int {
 	opts := parseFlags()
 	if opts.ShowVersion {
-		fmt.Printf("provisioner (Zero-Clic) v%s\n", appVersion)
+		fmt.Printf("ProfileCreate v%s\n", appVersion)
 		return 0
 	}
 
-	useColor := sys.InitConsole("ZERO-CLIC // TERMINAL DE APROVISIONAMIENTO TI v" + appVersion)
+	useColor := sys.InitConsole("ProfileCreate v" + appVersion + " // Terminal de Aprovisionamiento Windows")
 	con := ui.NewConsole(appVersion, useColor)
 	sysObj := sys.NewWindowsSystem()
 
@@ -197,22 +197,39 @@ func runSelectedInteractive(con *ui.Console, sysObj *sys.WindowsSystem, opts cli
 		con.ClearScreen()
 		con.PrintProfileDetail(selected)
 		fmt.Fprintln(con.Out)
-		fmt.Fprintf(con.Out, "  %s Continuar al Plan y Aplicar / Simular   %s Editar primero   %s Volver al menú\n\n",
-			con.Matrix("[1]"), con.Cyan("[2]"), con.Dim("[0]"),
-		)
-		ans, err := con.ReadPrompt("continuar [1]")
+		fmt.Fprintf(con.Out, "  %s APLICAR EN ESTE PC (Real + UAC)\n", con.Matrix("[1]"))
+		fmt.Fprintf(con.Out, "  %s SIMULAR EN MODO DRY-RUN (sin cambios)\n", con.Yellow("[2]"))
+		fmt.Fprintf(con.Out, "  %s VER PLAN DECLARATIVO PASO A PASO\n", con.Cyan("[3]"))
+		fmt.Fprintf(con.Out, "  %s EDITAR CONFIGURACIÓN   %s VOLVER AL MENÚ\n\n", con.Cyan("[4]"), con.Dim("[0]"))
+
+		ans, err := con.ReadPrompt("acción [1]")
 		if err != nil || strings.TrimSpace(ans) == "0" {
 			return 0, true
 		}
-		if strings.TrimSpace(ans) == "2" {
+		switch strings.TrimSpace(ans) {
+		case "4":
 			if updated, saved := ui.RunProfileEditor(con, selected, selected.SourcePath); saved && updated != nil {
 				selected = updated
 			}
 			continue
-		}
-		if strings.TrimSpace(ans) == "" || strings.TrimSpace(ans) == "1" {
+		case "2":
+			localOpts := opts
+			localOpts.DryRun = true
+			localOpts.Confirmed = true
+			con.ClearScreen()
+			return executeProfileFlow(con, sysObj, localOpts, selected)
+		case "3":
 			con.ClearScreen()
 			return executeProfileFlow(con, sysObj, opts, selected)
+		case "", "1":
+			localOpts := opts
+			localOpts.DryRun = false
+			localOpts.Confirmed = true
+			if !sysObj.IsElevated() {
+				return relaunchAsAdmin(con, localOpts, selected.SourcePath), false
+			}
+			con.ClearScreen()
+			return executeProfileFlow(con, sysObj, localOpts, selected)
 		}
 	}
 }
@@ -386,10 +403,12 @@ func buildScanDirs(customDir, exeDir, cwd string) []string {
 	if strings.TrimSpace(customDir) != "" {
 		return []string{customDir}
 	}
-	if strings.EqualFold(filepath.Clean(exeDir), filepath.Clean(cwd)) {
-		return []string{exeDir}
+	cleanExe := strings.ToLower(filepath.Clean(exeDir))
+	cleanTmp := strings.ToLower(filepath.Clean(os.TempDir()))
+	if strings.HasPrefix(cleanExe, cleanTmp) && strings.TrimSpace(cwd) != "" {
+		return []string{cwd}
 	}
-	return []string{exeDir, cwd}
+	return []string{exeDir}
 }
 
 func maybePause(con *ui.Console, opts cliOptions) {
