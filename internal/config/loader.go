@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/informatica/zeroclic/internal/state"
 	"gopkg.in/yaml.v3"
 )
 
@@ -34,6 +35,7 @@ type Summary struct {
 	Users            int
 	BloatwareApps    int
 	Interfaces       int
+	WiFiProfiles     int
 	SharedFolders    int
 	NetworkDrives    int
 	DriverPaths      int
@@ -77,6 +79,7 @@ func (p *Profile) ResolvePath(raw string) string {
 func (p *Profile) Summary() Summary {
 	s := Summary{
 		Users:         len(p.Users),
+		WiFiProfiles:  len(p.WiFiProfiles),
 		SharedFolders: len(p.SharedFolders),
 		NetworkDrives: len(p.NetworkDrives),
 		Printers:      len(p.Printers),
@@ -112,7 +115,8 @@ func hasAnyTweak(t *TweaksConfig) bool {
 	}
 	return t.ShowFileExtensions || t.ShowHiddenFiles || t.ShowDesktopThisPC ||
 		t.ClassicContextMenu || t.DisableConsumerFeatures || t.DisableTelemetry ||
-		t.DisableSleepAC || t.EnableRDP || t.AllowFirewallPing
+		t.DisableSleepAC || t.DisableFastStartup || t.NumLockOnBoot ||
+		t.DarkMode != nil || t.SyncClockNTP || t.EnableRDP || t.AllowFirewallPing
 }
 
 // LoadProfile reads, parses (YAML or JSON), normalizes, and validates a profile file.
@@ -238,6 +242,10 @@ func Validate(p *Profile) error {
 		}
 	}
 
+	if err := validateWiFiProfiles(p.WiFiProfiles); err != nil {
+		errs = append(errs, err.Error())
+	}
+
 	if err := validateSharedFolders(p.SharedFolders); err != nil {
 		errs = append(errs, err.Error())
 	}
@@ -312,6 +320,9 @@ func hasAnyProvisionAction(p *Profile) bool {
 	if p.Network != nil && len(p.Network.Interfaces) > 0 {
 		return true
 	}
+	if len(p.WiFiProfiles) > 0 {
+		return true
+	}
 	if len(p.SharedFolders) > 0 {
 		return true
 	}
@@ -352,9 +363,13 @@ func validateSystem(s *SystemConfig) error {
 	return nil
 }
 
-// ValidateHostnamePattern checks static hostnames or templates containing {SERIAL} / {MAC4}.
+// ValidateHostnamePattern checks static hostnames or templates containing {SERIAL}, {MAC4}, or {SEQ[:N]}.
 func ValidateHostnamePattern(pattern string) error {
-	sample := strings.NewReplacer("{SERIAL}", "ABC123", "{MAC4}", "A1B2").Replace(pattern)
+	if _, _, _, err := state.ParseSeqPattern(pattern); err != nil {
+		return err
+	}
+	sample := state.SampleSeqPattern(pattern)
+	sample = strings.NewReplacer("{SERIAL}", "ABC123", "{MAC4}", "A1B2").Replace(sample)
 	if len(sample) > 15 && !strings.Contains(pattern, "{SERIAL}") {
 		return fmt.Errorf("el nombre de equipo %q supera el límite NetBIOS de 15 caracteres", pattern)
 	}
@@ -363,6 +378,35 @@ func ValidateHostnamePattern(pattern string) error {
 	}
 	if digitsOnlyRegex.MatchString(sample) {
 		return fmt.Errorf("nombre de equipo %q no puede ser puramente numérico", pattern)
+	}
+	return nil
+}
+
+func validateWiFiProfiles(profiles []WiFiProfileConfig) error {
+	seen := make(map[string]bool)
+	for i, w := range profiles {
+		ssid := strings.TrimSpace(w.SSID)
+		if ssid == "" {
+			return fmt.Errorf("wifi_profiles[%d].ssid es obligatorio", i)
+		}
+		key := strings.ToLower(ssid)
+		if seen[key] {
+			return fmt.Errorf("wifi_profiles[%d].ssid %q está duplicado", i, ssid)
+		}
+		seen[key] = true
+		sec := strings.ToUpper(strings.TrimSpace(w.Security))
+		if sec == "" {
+			sec = "WPA2PSK"
+		}
+		switch sec {
+		case "WPA2PSK", "WPA3SAE":
+			if w.Password != "" && !strings.EqualFold(w.Password, "@prompt") && len(w.Password) < 8 {
+				return fmt.Errorf("wifi_profiles[%d].password debe tener al menos 8 caracteres para %s", i, sec)
+			}
+		case "OPEN":
+		default:
+			return fmt.Errorf("wifi_profiles[%d].security %q inválido (usa WPA2PSK, WPA3SAE u open)", i, w.Security)
+		}
 	}
 	return nil
 }

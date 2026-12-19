@@ -1,0 +1,94 @@
+version: "1.0"
+profile:
+  name: "Perfil PC Escritorio"
+  description: "PCs de escritorio con numeración PC-00001..N, alto rendimiento, NumLock activo, sin suspensión y red fija"
+  author: "Soporte TI"
+  tags: ["desktop", "pc", "escritorio"]
+
+system:
+  # {SEQ:5} genera PC-00001, PC-00002, etc. de forma persistente en el pendrive USB
+  hostname: "PC-{SEQ:5}"
+  workgroup: "EMPRESA"
+  timezone: "Pacific SA Standard Time"
+  power_plan: "high_performance"
+  reboot_at_end: false
+
+cloud_unlink:
+  disable_onedrive: true
+  uninstall_onedrive: false
+  restore_local_folders: true
+  remove_onedrive_shortcuts: true
+  apply_to_default_user: true
+
+bloatware:
+  remove_for_all_users: true
+  remove_apps:
+    - "Microsoft.BingNews"
+    - "Microsoft.BingWeather"
+    - "Microsoft.GamingApp"
+    - "Microsoft.Xbox*"
+    - "Clipchamp.Clipchamp"
+    - "Microsoft.MicrosoftSolitaireCollection"
+    - "Microsoft.YourPhone"
+    - "SpotifyAB.SpotifyMusic"
+    - "BytedancePte.Ltd.TikTok"
+    - "king.com.*"
+
+tweaks:
+  show_file_extensions: true
+  show_desktop_this_pc: true
+  disable_consumer_features: true
+  disable_telemetry: true
+  disable_sleep_ac: true
+  disable_fast_startup: true
+  numlock_on_boot: true
+  sync_clock_ntp: true
+  enable_rdp: true
+  allow_firewall_ping: true
+  apply_to_default_user: true
+
+users:
+  - username: "SoporteTI"
+    full_name: "Administrador TI"
+    description: "Cuenta administrativa de soporte"
+    password: "CambiarTI2026!"
+    groups: ["Administrators"]
+    password_never_expires: true
+
+  - username: "Estacion"
+    full_name: "Usuario Estación PC"
+    description: "Cuenta local estándar"
+    password: "Estacion2026!"
+    groups: ["Users"]
+    password_never_expires: true
+    user_cannot_change_password: true
+    folder_permissions:
+      - path: "C:\\DatosLocales"
+        access: "Modify"
+        create_if_missing: true
+
+network:
+  interfaces:
+    - adapter: "auto"
+      mode: "static"
+      ip_address: "192.168.10.60"
+      subnet_mask: "255.255.255.0"
+      gateway: "192.168.10.1"
+      dns_servers:
+        - "192.168.10.10"
+        - "1.1.1.1"
+
+network_drives:
+  - letter: "Z"
+    unc_path: "\\\\192.168.10.10\\Compartido"
+    label: "Archivos Empresa"
+    persistent: true
+    register_for_new_users: true
+
+printers:
+  - name: "Impresora Red Oficina"
+    port_name: "IP_192.168.10.200"
+    ip_address: "192.168.10.200"
+    port_number: 9100
+    driver_name: "Microsoft IPP Class Driver"
+    set_default: true

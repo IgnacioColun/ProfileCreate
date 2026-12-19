@@ -5,6 +5,7 @@
 *.syso
 *.log
 /logs/
+/data/
 
 # Archivos de entorno o secretos locales
 .env

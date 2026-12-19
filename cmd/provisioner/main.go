@@ -15,11 +15,12 @@ import (
 	"github.com/informatica/zeroclic/internal/config"
 	"github.com/informatica/zeroclic/internal/engine"
 	"github.com/informatica/zeroclic/internal/modules"
+	"github.com/informatica/zeroclic/internal/state"
 	"github.com/informatica/zeroclic/internal/sys"
 	"github.com/informatica/zeroclic/internal/ui"
 )
 
-const appVersion = "1.3.0"
+const appVersion = "1.4.0"
 
 type cliOptions struct {
 	ProfileArg  string
@@ -83,7 +84,14 @@ func run() int {
 	}
 
 	if opts.NewProfile {
-		prof, err := ui.RunProfileWizard(con, scanDirs[0])
+		discovered := config.DiscoverProfiles(scanDirs...)
+		var existing []*config.Profile
+		for _, d := range discovered {
+			if d.Err == nil && d.Profile != nil {
+				existing = append(existing, d.Profile)
+			}
+		}
+		prof, err := ui.RunProfileWizard(con, scanDirs[0], existing...)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "%s %v\n", con.Red("[!ERR]"), err)
 			maybePause(con, opts)
@@ -95,6 +103,8 @@ func run() int {
 		code, _ := executeProfileFlow(con, sysObj, opts, prof)
 		return code
 	}
+
+	usbStore, _ := state.LoadStore(exeDir)
 
 	var selected *config.Profile
 	var err error
@@ -123,9 +133,22 @@ func run() int {
 			case "exit":
 				return 0
 			case "rescan":
+				usbStore, _ = state.LoadStore(exeDir)
+				continue
+			case "sequences":
+				ui.RunSequencesAndInventoryMenu(con, usbStore, exeDir)
+				continue
+			case "diag":
+				ui.ShowHardwareDiagnostics(context.Background(), con, sysObj)
 				continue
 			case "create":
-				created, wizErr := ui.RunProfileWizard(con, scanDirs[0])
+				var existing []*config.Profile
+				for _, d := range discovered {
+					if d.Err == nil && d.Profile != nil {
+						existing = append(existing, d.Profile)
+					}
+				}
+				created, wizErr := ui.RunProfileWizard(con, scanDirs[0], existing...)
 				if wizErr != nil {
 					fmt.Fprintf(os.Stderr, "%s %v\n", con.Red("[!ERR]"), wizErr)
 					con.WaitForExit()
@@ -253,9 +276,13 @@ func executeProfileFlow(con *ui.Console, sysObj *sys.WindowsSystem, opts cliOpti
 
 	logger.Logf("INFO", "engine", "Iniciando perfil %q (%s) dry_run=%v elevated=%v", selected.Metadata.Name, selected.SourcePath, opts.DryRun, sysObj.IsElevated())
 
+	usbStore, _ := state.LoadStore(exeDir)
+	oldHostname, _ := sysObj.GetHostname()
+
 	env := &engine.Env{
 		Profile:          selected,
 		Sys:              sysObj,
+		State:            usbStore,
 		DryRun:           opts.DryRun,
 		Interactive:      !opts.Auto,
 		HostnameOverride: opts.Hostname,
@@ -300,6 +327,10 @@ func executeProfileFlow(con *ui.Console, sysObj *sys.WindowsSystem, opts cliOpti
 	report := engine.Execute(ctx, env, planned, &ui.ConsoleObserver{Con: con})
 	con.PrintReport(report)
 	logger.Logf("INFO", "engine", "Fin perfil %q ok=%d skip=%d dry=%d err=%d", report.ProfileName, report.Succeeded, report.Skipped, report.DryRunCount, report.Failed)
+
+	if !env.DryRun && usbStore != nil {
+		recordUSBInventory(ctx, sysObj, usbStore, exeDir, selected, oldHostname, env.AssignedHostname, report)
+	}
 
 	if report.NeedsReboot && !env.DryRun && report.Failed == 0 {
 		if selected.System != nil && selected.System.RebootAtEnd && opts.Auto {
@@ -415,4 +446,37 @@ func maybePause(con *ui.Console, opts cliOptions) {
 	if !opts.NoPause && !opts.Auto {
 		con.WaitForExit()
 	}
+}
+
+func recordUSBInventory(ctx context.Context, sysObj *sys.WindowsSystem, store *state.Store, baseDir string, prof *config.Profile, oldHost, newHost string, report engine.ExecutionReport) {
+	if strings.TrimSpace(newHost) == "" {
+		newHost = oldHost
+	}
+	model := ""
+	if diag, err := sys.CollectHardwareDiag(ctx, sysObj); err == nil {
+		model = strings.TrimSpace(diag.Manufacturer + " " + diag.Model)
+	}
+	var userNames []string
+	for _, u := range prof.Users {
+		userNames = append(userNames, u.Username)
+	}
+	prefixKey := ""
+	if prof.System != nil && state.HasSeqToken(prof.System.Hostname) {
+		_, prefixKey, _, _ = state.ParseSeqPattern(prof.System.Hostname)
+	}
+	status := "OK"
+	if report.Failed > 0 {
+		status = "CON_ERRORES"
+	}
+	_ = store.RecordDeployment(baseDir, state.MachineRecord{
+		ProfileName: prof.Metadata.Name,
+		Model:       model,
+		Serial:      sysObj.GetBIOSSerial(),
+		MAC:         sysObj.GetPrimaryMAC(),
+		OldHost:     oldHost,
+		NewHost:     newHost,
+		PrefixKey:   prefixKey,
+		Users:       strings.Join(userNames, ";"),
+		Status:      status,
+	})
 }

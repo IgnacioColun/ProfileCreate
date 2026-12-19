@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/informatica/zeroclic/internal/config"
+	"github.com/informatica/zeroclic/internal/state"
 	"github.com/informatica/zeroclic/internal/sys"
 )
 
@@ -56,9 +57,11 @@ type Step interface {
 type Env struct {
 	Profile          *config.Profile
 	Sys              sys.System
+	State            *state.Store
 	DryRun           bool
 	Interactive      bool
 	HostnameOverride string
+	AssignedHostname string
 	Logger           *AuditLogger
 	PromptFn         func(question string, secret bool) (string, error)
 }
@@ -106,6 +109,11 @@ func CollectProfileSecrets(p *config.Profile) []string {
 	for _, nd := range p.NetworkDrives {
 		if nd.Password != "" && !strings.EqualFold(nd.Password, "@prompt") {
 			secrets = append(secrets, nd.Password)
+		}
+	}
+	for _, wp := range p.WiFiProfiles {
+		if wp.Password != "" && !strings.EqualFold(wp.Password, "@prompt") {
+			secrets = append(secrets, wp.Password)
 		}
 	}
 	return secrets

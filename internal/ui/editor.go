@@ -85,7 +85,7 @@ func RunProfileEditor(c *Console, initial *config.Profile, defaultTargetPath str
 		fmt.Fprintf(c.Out, "  %s Desvinculación OneDrive / Carpetas      %s\n", c.Matrix("[3]"), c.Dim("("+cloudStatus+")"))
 		fmt.Fprintf(c.Out, "  %s Bloatware (Apps a eliminar)             %s\n", c.Matrix("[4]"), c.Dim(fmt.Sprintf("(%d apps)", bloatCount)))
 		fmt.Fprintf(c.Out, "  %s Ajustes Windows (Tweaks, RDP, Ping)     %s\n", c.Matrix("[5]"), c.Dim(fmt.Sprintf("(%d activos)", tweakCount)))
-		fmt.Fprintf(c.Out, "  %s Red IPv4 (IP estática / DHCP / DNS)     %s\n", c.Matrix("[6]"), c.Dim(fmt.Sprintf("(%d interfaz/ces)", netCount)))
+		fmt.Fprintf(c.Out, "  %s Red IPv4 y Wi-Fi (IP estática / DHCP / WLAN) %s\n", c.Matrix("[6]"), c.Dim(fmt.Sprintf("(%d LAN / %d WiFi)", netCount, len(draft.WiFiProfiles))))
 		fmt.Fprintf(c.Out, "  %s Carpetas compartidas y Unidades de red  %s\n", c.Matrix("[7]"), c.Dim(fmt.Sprintf("(%d SMB / %d unidades)", len(draft.SharedFolders), len(draft.NetworkDrives))))
 		fmt.Fprintf(c.Out, "  %s Impresoras TCP/IP y Drivers USB         %s\n", c.Matrix("[8]"), c.Dim(fmt.Sprintf("(%d impresoras / %d drivers)", len(draft.Printers), drvCount)))
 		fmt.Fprintf(c.Out, "  %s Software (Winget / USB) y Comandos      %s\n", c.Matrix("[9]"), c.Dim(fmt.Sprintf("(%d apps / %d cmds)", appCount, len(draft.PostCommands))))
@@ -187,7 +187,7 @@ func editSystem(c *Console, p *config.Profile) {
 	if p.System == nil {
 		p.System = &config.SystemConfig{}
 	}
-	fmt.Fprintln(c.Out, c.Dim("  Tip: Hostname admite nombre fijo, PC-{MAC4}, PC-{SERIAL} o @prompt (escribe '-' para limpiar)."))
+	fmt.Fprintln(c.Out, c.Dim("  Tip: Admite nombre fijo, NOT-{SEQ:5}, PC-{SEQ:5}, PC-{MAC4}, {SERIAL} o @prompt ('-' limpia)."))
 	p.System.Hostname = readOptionalClear(c, "Hostname", p.System.Hostname)
 	p.System.Workgroup = readOptionalClear(c, "Grupo de trabajo (Workgroup)", p.System.Workgroup)
 	p.System.Timezone = readOptionalClear(c, "Zona horaria (ej. Pacific SA Standard Time)", p.System.Timezone)
@@ -461,6 +461,14 @@ func editTweaksMenu(c *Console, p *config.Profile) {
 	}
 	for {
 		t := p.Tweaks
+		darkStr := "[SIN CAMBIO]"
+		if t.DarkMode != nil {
+			if *t.DarkMode {
+				darkStr = "[OSCURO]"
+			} else {
+				darkStr = "[CLARO ]"
+			}
+		}
 		fmt.Fprintf(c.Out, "\n  [1] Mostrar extensiones de archivo : %s\n", onOff(t.ShowFileExtensions))
 		fmt.Fprintf(c.Out, "  [2] Mostrar archivos ocultos       : %s\n", onOff(t.ShowHiddenFiles))
 		fmt.Fprintf(c.Out, "  [3] Icono 'Este equipo' Escritorio : %s\n", onOff(t.ShowDesktopThisPC))
@@ -470,9 +478,13 @@ func editTweaksMenu(c *Console, p *config.Profile) {
 		fmt.Fprintf(c.Out, "  [7] Desactivar suspensión (AC)     : %s\n", onOff(t.DisableSleepAC))
 		fmt.Fprintf(c.Out, "  [8] Habilitar Escritorio Remoto    : %s\n", onOff(t.EnableRDP))
 		fmt.Fprintf(c.Out, "  [9] Permitir Ping ICMPv4 Firewall  : %s\n", onOff(t.AllowFirewallPing))
+		fmt.Fprintf(c.Out, "  [A] Desactivar Inicio Rápido       : %s\n", onOff(t.DisableFastStartup))
+		fmt.Fprintf(c.Out, "  [B] NumLock activo al iniciar      : %s\n", onOff(t.NumLockOnBoot))
+		fmt.Fprintf(c.Out, "  [C] Sincronizar reloj NTP          : %s\n", onOff(t.SyncClockNTP))
+		fmt.Fprintf(c.Out, "  [D] Tema Windows (Oscuro/Claro)    : %s\n", darkStr)
 		fmt.Fprintln(c.Out, "  [0] Volver")
 		ch, _ := c.ReadPrompt("tweaks")
-		switch strings.TrimSpace(ch) {
+		switch strings.ToLower(strings.TrimSpace(ch)) {
 		case "0", "":
 			return
 		case "1":
@@ -493,6 +505,20 @@ func editTweaksMenu(c *Console, p *config.Profile) {
 			t.EnableRDP = !t.EnableRDP
 		case "9":
 			t.AllowFirewallPing = !t.AllowFirewallPing
+		case "a":
+			t.DisableFastStartup = !t.DisableFastStartup
+		case "b":
+			t.NumLockOnBoot = !t.NumLockOnBoot
+		case "c":
+			t.SyncClockNTP = !t.SyncClockNTP
+		case "d":
+			if t.DarkMode == nil {
+				t.DarkMode = config.BoolPtr(true)
+			} else if *t.DarkMode {
+				t.DarkMode = config.BoolPtr(false)
+			} else {
+				t.DarkMode = nil
+			}
 		}
 	}
 }
@@ -502,7 +528,7 @@ func editNetworkMenu(c *Console, p *config.Profile) {
 		p.Network = &config.NetworkConfig{}
 	}
 	for {
-		fmt.Fprintf(c.Out, "\n  Interfaces (%d):\n", len(p.Network.Interfaces))
+		fmt.Fprintf(c.Out, "\n  Interfaces IPv4 (%d):\n", len(p.Network.Interfaces))
 		for i, ic := range p.Network.Interfaces {
 			if ic.Mode == "dhcp" {
 				fmt.Fprintf(c.Out, "   [%d] %s -> DHCP\n", i+1, ic.Adapter)
@@ -510,7 +536,11 @@ func editNetworkMenu(c *Console, p *config.Profile) {
 				fmt.Fprintf(c.Out, "   [%d] %s -> %s/%d GW:%s DNS:%s\n", i+1, ic.Adapter, ic.IPAddress, ic.PrefixLength, ic.Gateway, strings.Join(ic.DNSServers, ","))
 			}
 		}
-		fmt.Fprintln(c.Out, "  [A] Agregar interfaz  [D] Eliminar #  [0] Volver")
+		fmt.Fprintf(c.Out, "  Redes Wi-Fi (%d):\n", len(p.WiFiProfiles))
+		for i, wp := range p.WiFiProfiles {
+			fmt.Fprintf(c.Out, "   [W%d] %s (%s)\n", i+1, wp.SSID, wp.Security)
+		}
+		fmt.Fprintln(c.Out, "  [A] +Interfaz IP  [D] -Interfaz #  [W] +Wi-Fi  [Q] -Wi-Fi #  [0] Volver")
 		ch, _ := c.ReadPrompt("red")
 		switch strings.ToLower(strings.TrimSpace(ch)) {
 		case "0", "":
@@ -543,9 +573,40 @@ func editNetworkMenu(c *Console, p *config.Profile) {
 				})
 			}
 		case "d":
-			idxStr, _ := c.ReadLine(c.Cyan("  Número a eliminar: "))
+			idxStr, _ := c.ReadLine(c.Cyan("  Número de interfaz a eliminar: "))
 			if idx, err := strconv.Atoi(strings.TrimSpace(idxStr)); err == nil && idx >= 1 && idx <= len(p.Network.Interfaces) {
 				p.Network.Interfaces = append(p.Network.Interfaces[:idx-1], p.Network.Interfaces[idx:]...)
+			}
+		case "w":
+			ssid, _ := c.ReadLine(c.Cyan("  Nombre de red Wi-Fi (SSID): "))
+			ssid = strings.TrimSpace(ssid)
+			if ssid == "" {
+				continue
+			}
+			secAns, _ := c.ReadLine(c.Cyan("  Seguridad -> [1] WPA2PSK  [2] WPA3SAE  [3] Abierta [1]: "))
+			sec := "WPA2PSK"
+			switch strings.TrimSpace(secAns) {
+			case "2":
+				sec = "WPA3SAE"
+			case "3":
+				sec = "open"
+			}
+			pw := ""
+			if sec != "open" {
+				pw, _ = c.ReadLine(c.Cyan("  Clave Wi-Fi (o @prompt): "))
+			}
+			hidAns, _ := c.ReadLine(c.Cyan("  ¿Red oculta? [s/N]: "))
+			p.WiFiProfiles = append(p.WiFiProfiles, config.WiFiProfileConfig{
+				SSID:        ssid,
+				Password:    pw,
+				Security:    sec,
+				AutoConnect: config.BoolPtr(true),
+				Hidden:      isYes(hidAns),
+			})
+		case "q":
+			idxStr, _ := c.ReadLine(c.Cyan("  Número de Wi-Fi a eliminar: "))
+			if idx, err := strconv.Atoi(strings.TrimSpace(idxStr)); err == nil && idx >= 1 && idx <= len(p.WiFiProfiles) {
+				p.WiFiProfiles = append(p.WiFiProfiles[:idx-1], p.WiFiProfiles[idx:]...)
 			}
 		}
 	}

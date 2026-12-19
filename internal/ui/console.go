@@ -17,7 +17,7 @@ import (
 
 // MenuChoice represents the action chosen by the technician in the main terminal menu.
 type MenuChoice struct {
-	Kind    string // "use" | "detail" | "create" | "edit" | "delete" | "rescan" | "exit"
+	Kind    string // "use" | "detail" | "create" | "edit" | "delete" | "sequences" | "diag" | "rescan" | "exit"
 	Profile *config.Profile
 }
 
@@ -187,7 +187,8 @@ func (c *Console) SelectMenu(discovered []config.DiscoveredProfile) MenuChoice {
 	fmt.Fprintf(c.Out, "%s %s\n", c.Matrix("[MENU]"), c.Bold("ACCIONES"))
 	fmt.Fprintf(c.Out, "  %s Aplicar configuración guardada   %s Ver detalle completo\n", c.Matrix("[1]"), c.Cyan("[2]"))
 	fmt.Fprintf(c.Out, "  %s Crear nueva configuración       %s Editar configuración\n", c.Cyan("[3]"), c.Cyan("[4]"))
-	fmt.Fprintf(c.Out, "  %s Eliminar del USB   %s Re-escanear   %s Salir\n\n", c.Red("[5]"), c.Cyan("[R]"), c.Dim("[0]"))
+	fmt.Fprintf(c.Out, "  %s Eliminar del USB                %s Contadores / Inventario\n", c.Red("[5]"), c.Cyan("[6]"))
+	fmt.Fprintf(c.Out, "  %s Diagnóstico PC    %s Re-escanear    %s Salir\n\n", c.Cyan("[D]"), c.Cyan("[R]"), c.Dim("[0]"))
 
 	for {
 		ans, err := c.ReadPrompt("opción")
@@ -200,6 +201,10 @@ func (c *Console) SelectMenu(discovered []config.DiscoveredProfile) MenuChoice {
 			return MenuChoice{Kind: "exit"}
 		case "r", "reload", "rescan":
 			return MenuChoice{Kind: "rescan"}
+		case "d", "diag":
+			return MenuChoice{Kind: "diag"}
+		case "6":
+			return MenuChoice{Kind: "sequences"}
 		case "3", "n", "new", "nuevo":
 			return MenuChoice{Kind: "create"}
 		case "1":
@@ -239,7 +244,7 @@ func (c *Console) SelectMenu(discovered []config.DiscoveredProfile) MenuChoice {
 			}
 			return MenuChoice{Kind: "rescan"}
 		default:
-			fmt.Fprintln(c.Out, c.Yellow("[!] Elige 1, 2, 3, 4, 5, R o 0."))
+			fmt.Fprintln(c.Out, c.Yellow("[!] Elige 1..6, D, R o 0."))
 		}
 	}
 }
@@ -266,7 +271,7 @@ func formatCompactBadges(s config.Summary) string {
 	if s.Users > 0 {
 		parts = append(parts, fmt.Sprintf("%du", s.Users))
 	}
-	if s.Interfaces > 0 {
+	if s.Interfaces > 0 || s.WiFiProfiles > 0 {
 		parts = append(parts, "Red")
 	}
 	if s.Printers > 0 {

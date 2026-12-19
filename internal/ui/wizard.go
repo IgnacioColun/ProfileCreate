@@ -8,18 +8,48 @@ import (
 	"github.com/informatica/zeroclic/internal/config"
 )
 
-// RunProfileWizard walks the technician through creating a profile draft and opens it in the full Editor to refine & save.
-func RunProfileWizard(c *Console, targetDir string) (*config.Profile, error) {
+// RunProfileWizard walks the technician through creating or cloning a profile draft and opens it in the Editor.
+func RunProfileWizard(c *Console, targetDir string, existing ...*config.Profile) (*config.Profile, error) {
 	c.ClearScreen()
 	fmt.Fprintln(c.Out, c.Matrix(">> CREAR NUEVA CONFIGURACIÓN PARA USB <<"))
-	fmt.Fprintln(c.Out, c.DarkGreen("----------------------------------------------------------------------------"))
+	fmt.Fprintln(c.Out, c.hline())
 	fmt.Fprintf(c.Out, "  %s Asistente rápido + Editor completo %s\n", c.Matrix("[1]"), c.Dim("(recomendado)"))
 	fmt.Fprintf(c.Out, "  %s Abrir Editor modular directamente\n", c.Cyan("[2]"))
+	if len(existing) > 0 {
+		fmt.Fprintf(c.Out, "  %s Clonar un perfil existente (Notebooks / PC / etc.)\n", c.Cyan("[3]"))
+	}
 	fmt.Fprintf(c.Out, "  %s Volver\n\n", c.Dim("[0]"))
 
 	modeAns, err := c.ReadPrompt("modo [1]")
 	if err != nil || strings.TrimSpace(modeAns) == "0" {
 		return nil, nil
+	}
+
+	if strings.TrimSpace(modeAns) == "3" && len(existing) > 0 {
+		for i, ep := range existing {
+			fmt.Fprintf(c.Out, "   [%02d] %s (%s)\n", i+1, ep.Metadata.Name, filepath.Base(ep.SourcePath))
+		}
+		src, ok := c.pickProfile(existing, "clonar")
+		if !ok {
+			return nil, nil
+		}
+		cloned, err := config.CloneProfile(src)
+		if err != nil {
+			return nil, err
+		}
+		fileStem, _ := c.ReadLine(c.Cyan("Nombre del nuevo archivo (ej. perfil_notebook_ventas): "))
+		if strings.TrimSpace(fileStem) == "" {
+			fileStem = strings.TrimSuffix(filepath.Base(src.SourcePath), filepath.Ext(src.SourcePath)) + "_copia"
+		}
+		fileStem = strings.TrimSuffix(strings.TrimSuffix(strings.TrimSpace(fileStem), ".yaml"), ".yml")
+		cloned.Metadata.Name = readDefault(c, "Nuevo nombre descriptivo", src.Metadata.Name+" (Copia)")
+		outPath := filepath.Join(targetDir, fileStem+".yaml")
+		cloned.SourcePath = outPath
+		saved, savedOK := RunProfileEditor(c, cloned, outPath)
+		if !savedOK {
+			return nil, nil
+		}
+		return saved, nil
 	}
 
 	if strings.TrimSpace(modeAns) == "2" {
@@ -65,9 +95,9 @@ func RunProfileWizard(c *Console, targetDir string) (*config.Profile, error) {
 		profName = "Estación Personalizada"
 	}
 
-	hostname, _ := c.ReadLine(c.Cyan("3. Hostname (fijo, PC-{MAC4}, PC-{SERIAL} o vacío para omitir) [PC-{MAC4}]: "))
+	hostname, _ := c.ReadLine(c.Cyan("3. Hostname (fijo, NOT-{SEQ:5}, PC-{SEQ:5}, {MAC4}, {SERIAL}) [PC-{SEQ:5}]: "))
 	if hostname == "" {
-		hostname = "PC-{MAC4}"
+		hostname = "PC-{SEQ:5}"
 	}
 
 	workgroup, _ := c.ReadLine(c.Cyan("4. Grupo de trabajo [WORKGROUP]: "))

@@ -39,12 +39,17 @@ func BuildSteps(p *config.Profile) []engine.Step {
 
 	if p.Tweaks != nil && (p.Tweaks.ShowFileExtensions || p.Tweaks.ShowHiddenFiles || p.Tweaks.ShowDesktopThisPC ||
 		p.Tweaks.ClassicContextMenu || p.Tweaks.DisableConsumerFeatures || p.Tweaks.DisableTelemetry ||
-		p.Tweaks.DisableSleepAC || p.Tweaks.EnableRDP || p.Tweaks.AllowFirewallPing) {
+		p.Tweaks.DisableSleepAC || p.Tweaks.DisableFastStartup || p.Tweaks.NumLockOnBoot ||
+		p.Tweaks.DarkMode != nil || p.Tweaks.SyncClockNTP || p.Tweaks.EnableRDP || p.Tweaks.AllowFirewallPing) {
 		steps = append(steps, &TweaksStep{Cfg: *p.Tweaks})
 	}
 
 	for _, u := range p.Users {
 		steps = append(steps, &LocalUserStep{User: u})
+	}
+
+	for idx, wp := range p.WiFiProfiles {
+		steps = append(steps, &WiFiStep{Index: idx, Cfg: wp})
 	}
 
 	if p.Network != nil {

@@ -19,6 +19,9 @@ const (
 	dataCollectionPath   = `SOFTWARE\Policies\Microsoft\Windows\DataCollection`
 	advertisingPolicy    = `SOFTWARE\Policies\Microsoft\Windows\AdvertisingInfo`
 	terminalServerPath   = `SYSTEM\CurrentControlSet\Control\Terminal Server`
+	powerSessionPath     = `SYSTEM\CurrentControlSet\Control\Session Manager\Power`
+	defaultKeyboardPath  = `.DEFAULT\Control Panel\Keyboard`
+	personalizePath      = `Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`
 )
 
 // TweaksStep applies deterministic post-install Windows Explorer, privacy, power, and connectivity tweaks.
@@ -71,6 +74,32 @@ func (s *TweaksStep) Plan(_ context.Context, env *engine.Env) (engine.PlanResult
 	}
 	if s.Cfg.DisableSleepAC {
 		pending = append(pending, "Desactivar suspensión/hibernación conectado a corriente (AC)")
+	}
+	if s.Cfg.DisableFastStartup {
+		if v, ok, _ := env.Sys.RegGetDword(sys.HKLM, powerSessionPath, "HiberbootEnabled"); !ok || v != 0 {
+			pending = append(pending, "Desactivar Inicio Rápido (HiberbootEnabled=0)")
+		}
+	}
+	if s.Cfg.NumLockOnBoot {
+		if v, ok, _ := env.Sys.RegGetString(sys.HKU, defaultKeyboardPath, "InitialKeyboardIndicators"); !ok || v != "2" {
+			pending = append(pending, "Activar Bloq Num (NumLock) al iniciar Windows")
+		}
+	}
+	if s.Cfg.DarkMode != nil {
+		want := uint32(1)
+		label := "Tema Claro"
+		if *s.Cfg.DarkMode {
+			want = 0
+			label = "Tema Oscuro"
+		}
+		v1, ok1, _ := env.Sys.RegGetDword(sys.HKCU, personalizePath, "AppsUseLightTheme")
+		v2, ok2, _ := env.Sys.RegGetDword(sys.HKCU, personalizePath, "SystemUsesLightTheme")
+		if !ok1 || v1 != want || !ok2 || v2 != want {
+			pending = append(pending, "Aplicar "+label+" en Windows y apps")
+		}
+	}
+	if s.Cfg.SyncClockNTP {
+		pending = append(pending, "Sincronizar reloj con servidor NTP")
 	}
 	if s.Cfg.EnableRDP {
 		if v, ok, _ := env.Sys.RegGetDword(sys.HKLM, terminalServerPath, "fDenyTSConnections"); !ok || v != 0 {
@@ -143,6 +172,34 @@ func (s *TweaksStep) Apply(ctx context.Context, env *engine.Env, _ engine.PlanRe
 		}
 		_, _ = env.Sys.RunCommand(ctx, "powercfg.exe", "/change", "hibernate-timeout-ac", "0")
 		applied = append(applied, "Suspensión AC desactivada")
+	}
+	if s.Cfg.DisableFastStartup {
+		if err := env.Sys.RegSetDword(sys.HKLM, powerSessionPath, "HiberbootEnabled", 0); err != nil {
+			return engine.StepResult{}, fmt.Errorf("desactivando Fast Startup: %w", err)
+		}
+		applied = append(applied, "Inicio rápido desactivado")
+	}
+	if s.Cfg.NumLockOnBoot {
+		if err := env.Sys.RegSetString(sys.HKU, defaultKeyboardPath, "InitialKeyboardIndicators", "2", false); err != nil {
+			return engine.StepResult{}, fmt.Errorf("activando NumLock al inicio: %w", err)
+		}
+		applied = append(applied, "NumLock activo al inicio")
+	}
+	if s.Cfg.DarkMode != nil {
+		val := uint32(1)
+		lbl := "Tema Claro"
+		if *s.Cfg.DarkMode {
+			val = 0
+			lbl = "Tema Oscuro"
+		}
+		_ = env.Sys.RegSetDword(sys.HKCU, personalizePath, "AppsUseLightTheme", val)
+		_ = env.Sys.RegSetDword(sys.HKCU, personalizePath, "SystemUsesLightTheme", val)
+		applied = append(applied, lbl)
+	}
+	if s.Cfg.SyncClockNTP {
+		_, _ = env.Sys.RunCommand(ctx, "net.exe", "start", "w32time")
+		_, _ = env.Sys.RunCommand(ctx, "w32tm.exe", "/resync", "/force")
+		applied = append(applied, "Reloj NTP sincronizado")
 	}
 	if s.Cfg.EnableRDP {
 		if err := env.Sys.RegSetDword(sys.HKLM, terminalServerPath, "fDenyTSConnections", 0); err != nil {

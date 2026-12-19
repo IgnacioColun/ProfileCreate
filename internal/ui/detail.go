@@ -109,16 +109,25 @@ func (c *Console) PrintProfileDetail(p *config.Profile) {
 
 	// 5. Red, Compartidas, Unidades
 	fmt.Fprintf(c.Out, "\n%s %s\n", c.Matrix("[RED, COMPARTIDAS Y UNIDADES]"), c.DarkGreen(strings.Repeat("─", 39)))
-	if p.Network == nil || len(p.Network.Interfaces) == 0 {
+	if (p.Network == nil || len(p.Network.Interfaces) == 0) && len(p.WiFiProfiles) == 0 {
 		fmt.Fprintf(c.Out, "  Red IPv4    : %s\n", c.Dim("Sin cambios de red"))
 	} else {
-		for _, ic := range p.Network.Interfaces {
-			if ic.Mode == "dhcp" {
-				fmt.Fprintf(c.Out, "  Interfaz    : %s -> DHCP\n", ic.Adapter)
-			} else {
-				fmt.Fprintf(c.Out, "  Interfaz    : %s -> %s/%d | GW: %s | DNS: %s\n",
-					ic.Adapter, ic.IPAddress, ic.PrefixLength, fallbackDash(ic.Gateway), fallbackDash(strings.Join(ic.DNSServers, ", ")))
+		if p.Network != nil {
+			for _, ic := range p.Network.Interfaces {
+				if ic.Mode == "dhcp" {
+					fmt.Fprintf(c.Out, "  Interfaz    : %s -> DHCP\n", ic.Adapter)
+				} else {
+					fmt.Fprintf(c.Out, "  Interfaz    : %s -> %s/%d | GW: %s | DNS: %s\n",
+						ic.Adapter, ic.IPAddress, ic.PrefixLength, fallbackDash(ic.Gateway), fallbackDash(strings.Join(ic.DNSServers, ", ")))
+				}
 			}
+		}
+		for _, wp := range p.WiFiProfiles {
+			sec := wp.Security
+			if sec == "" {
+				sec = "WPA2PSK"
+			}
+			fmt.Fprintf(c.Out, "  Red Wi-Fi   : %s (%s, Auto=%s)\n", wp.SSID, sec, yesNo(config.BoolOrDefault(wp.AutoConnect, true)))
 		}
 	}
 	for _, sh := range p.SharedFolders {
@@ -191,6 +200,22 @@ func activeTweakNames(t *config.TweaksConfig) []string {
 	}
 	if t.DisableSleepAC {
 		names = append(names, "Sin suspensión AC")
+	}
+	if t.DisableFastStartup {
+		names = append(names, "Sin Inicio Rápido")
+	}
+	if t.NumLockOnBoot {
+		names = append(names, "NumLock al iniciar")
+	}
+	if t.DarkMode != nil {
+		if *t.DarkMode {
+			names = append(names, "Tema Oscuro")
+		} else {
+			names = append(names, "Tema Claro")
+		}
+	}
+	if t.SyncClockNTP {
+		names = append(names, "Reloj NTP")
 	}
 	if t.EnableRDP {
 		names = append(names, "RDP habilitado")

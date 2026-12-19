@@ -8,6 +8,7 @@ import (
 
 	"github.com/informatica/zeroclic/internal/config"
 	"github.com/informatica/zeroclic/internal/engine"
+	"github.com/informatica/zeroclic/internal/state"
 	"github.com/informatica/zeroclic/internal/sys"
 )
 
@@ -311,5 +312,102 @@ func TestTweaksSoftwareAndPostCommands(t *testing.T) {
 	}
 	if planAfter.Action != engine.ActionSkip {
 		t.Fatalf("expected TweaksStep ActionSkip after apply, got %s (%v)", planAfter.Action, planAfter.Details)
+	}
+}
+
+func TestHostnameSequenceStoreDoesNotRepeat(t *testing.T) {
+	dir := t.TempDir()
+	st, err := state.LoadStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	m := sys.NewMockSystem()
+	m.Hostname = "WIN-FRESH"
+	m.PrimaryMAC = "112233445566"
+	m.BIOSSerial = "NB001"
+
+	env := &engine.Env{
+		Profile: &config.Profile{},
+		Sys:     m,
+		State:   st,
+		Logger:  engine.NewMemoryLogger(nil),
+	}
+
+	step := &HostnameStep{Pattern: "NOT-{SEQ:5}"}
+	plan, err := step.Plan(context.Background(), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(plan.Summary, "NOT-00001") {
+		t.Fatalf("expected peek NOT-00001, got %q", plan.Summary)
+	}
+	if st.NextNumber("NOT-") != 1 {
+		t.Fatal("Plan must not advance sequence counter")
+	}
+
+	res, err := step.Apply(context.Background(), env, plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(res.Message, "NOT-00001") || env.AssignedHostname != "NOT-00001" {
+		t.Fatalf("unexpected apply result: %+v / assigned=%q", res, env.AssignedHostname)
+	}
+	if st.NextNumber("NOT-") != 2 {
+		t.Fatalf("expected counter=2 after apply, got %d", st.NextNumber("NOT-"))
+	}
+
+	// Second notebook gets NOT-00002 automatically
+	m2 := sys.NewMockSystem()
+	m2.Hostname = "WIN-FRESH2"
+	m2.PrimaryMAC = "AABBCCDDEEFF"
+	m2.BIOSSerial = "NB002"
+	env2 := &engine.Env{Profile: &config.Profile{}, Sys: m2, State: st, Logger: engine.NewMemoryLogger(nil)}
+	plan2, err := step.Plan(context.Background(), env2)
+	if err != nil || !strings.Contains(plan2.Summary, "NOT-00002") {
+		t.Fatalf("expected NOT-00002 on second notebook, got %+v (%v)", plan2, err)
+	}
+}
+
+func TestWiFiProfileXMLAndTweaks(t *testing.T) {
+	xmlData, err := buildWLANXML("Oficina&TI", "WPA2PSK", `Clave<"123">`, true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	xmlStr := string(xmlData)
+	if !strings.Contains(xmlStr, "Oficina&amp;TI") || !strings.Contains(xmlStr, "Clave&lt;&#34;123&#34;&gt;") {
+		t.Fatalf("XML escaping failed: %s", xmlStr)
+	}
+
+	m := sys.NewMockSystem()
+	m.OnCommand = func(name string, args ...string) (sys.ExecResult, error) {
+		if name == "netsh.exe" && len(args) >= 3 && args[1] == "show" {
+			return sys.ExecResult{Stdout: "    All User Profile     : OtraRed\n"}, nil
+		}
+		return sys.ExecResult{}, nil
+	}
+	prof := &config.Profile{
+		WiFiProfiles: []config.WiFiProfileConfig{
+			{SSID: "Oficina&TI", Password: "Password123!", Security: "WPA2PSK"},
+		},
+		Tweaks: &config.TweaksConfig{
+			DisableFastStartup: true,
+			NumLockOnBoot:      true,
+			DarkMode:           config.BoolPtr(true),
+			SyncClockNTP:       true,
+		},
+	}
+	env := &engine.Env{Profile: prof, Sys: m, Logger: engine.NewMemoryLogger(nil)}
+	steps := BuildSteps(prof)
+	planned := engine.BuildPlan(context.Background(), env, steps)
+	report := engine.Execute(context.Background(), env, planned, nil)
+	if report.Failed != 0 || report.Succeeded != 2 {
+		t.Fatalf("expected 2 succeeded steps (tweaks+wifi), got %+v", report)
+	}
+	if v, ok, _ := m.RegGetDword(sys.HKLM, powerSessionPath, "HiberbootEnabled"); !ok || v != 0 {
+		t.Fatal("expected HiberbootEnabled=0")
+	}
+	if v, ok, _ := m.RegGetString(sys.HKU, defaultKeyboardPath, "InitialKeyboardIndicators"); !ok || v != "2" {
+		t.Fatal("expected NumLock=2")
 	}
 }

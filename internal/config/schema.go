@@ -10,6 +10,7 @@ type Profile struct {
 	Tweaks        *TweaksConfig        `yaml:"tweaks,omitempty" json:"tweaks,omitempty"`
 	Users         []UserConfig         `yaml:"users,omitempty" json:"users,omitempty"`
 	Network       *NetworkConfig       `yaml:"network,omitempty" json:"network,omitempty"`
+	WiFiProfiles  []WiFiProfileConfig  `yaml:"wifi_profiles,omitempty" json:"wifi_profiles,omitempty"`
 	SharedFolders []SharedFolderConfig `yaml:"shared_folders,omitempty" json:"shared_folders,omitempty"`
 	NetworkDrives []NetworkDriveConfig `yaml:"network_drives,omitempty" json:"network_drives,omitempty"`
 	Drivers       *DriversConfig       `yaml:"drivers,omitempty" json:"drivers,omitempty"`
@@ -32,9 +33,22 @@ type TweaksConfig struct {
 	DisableConsumerFeatures bool  `yaml:"disable_consumer_features,omitempty" json:"disable_consumer_features,omitempty"`
 	DisableTelemetry        bool  `yaml:"disable_telemetry,omitempty" json:"disable_telemetry,omitempty"`
 	DisableSleepAC          bool  `yaml:"disable_sleep_ac,omitempty" json:"disable_sleep_ac,omitempty"`
+	DisableFastStartup      bool  `yaml:"disable_fast_startup,omitempty" json:"disable_fast_startup,omitempty"`
+	NumLockOnBoot           bool  `yaml:"numlock_on_boot,omitempty" json:"numlock_on_boot,omitempty"`
+	DarkMode                *bool `yaml:"dark_mode,omitempty" json:"dark_mode,omitempty"`
+	SyncClockNTP            bool  `yaml:"sync_clock_ntp,omitempty" json:"sync_clock_ntp,omitempty"`
 	EnableRDP               bool  `yaml:"enable_rdp,omitempty" json:"enable_rdp,omitempty"`
 	AllowFirewallPing       bool  `yaml:"allow_firewall_ping,omitempty" json:"allow_firewall_ping,omitempty"`
 	ApplyToDefaultUser      *bool `yaml:"apply_to_default_user,omitempty" json:"apply_to_default_user,omitempty"`
+}
+
+// WiFiProfileConfig pre-configures a wireless profile on notebooks/laptops.
+type WiFiProfileConfig struct {
+	SSID        string `yaml:"ssid" json:"ssid"`
+	Password    string `yaml:"password,omitempty" json:"password,omitempty"`
+	Security    string `yaml:"security,omitempty" json:"security,omitempty"` // WPA2PSK | WPA3SAE | open
+	AutoConnect *bool  `yaml:"auto_connect,omitempty" json:"auto_connect,omitempty"`
+	Hidden      bool   `yaml:"hidden,omitempty" json:"hidden,omitempty"`
 }
 
 // SoftwareConfig installs applications silently via Winget or offline installers on the USB drive.

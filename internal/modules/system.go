@@ -7,6 +7,7 @@ import (
 
 	"github.com/informatica/zeroclic/internal/config"
 	"github.com/informatica/zeroclic/internal/engine"
+	"github.com/informatica/zeroclic/internal/state"
 	"github.com/informatica/zeroclic/internal/sys"
 )
 
@@ -19,33 +20,60 @@ func (s *HostnameStep) ID() string     { return "system.hostname" }
 func (s *HostnameStep) Module() string { return "system" }
 func (s *HostnameStep) Title() string  { return "Asignación de nombre de equipo (Hostname)" }
 
-func (s *HostnameStep) resolveTarget(env *engine.Env) (string, error) {
+func (s *HostnameStep) resolveTarget(env *engine.Env, commitSeq bool) (target string, seqNote string, err error) {
 	if strings.TrimSpace(env.HostnameOverride) != "" {
-		target := strings.TrimSpace(env.HostnameOverride)
-		target = expandHostnameTemplates(target, env.Sys)
-		if err := config.ValidateHostnamePattern(target); err != nil {
-			return "", err
+		raw := strings.TrimSpace(env.HostnameOverride)
+		t := expandHostnameTemplates(raw, env.Sys)
+		if state.HasSeqToken(t) {
+			t, seqNote, err = resolveSeqWithStore(env, t, commitSeq)
+			if err != nil {
+				return "", "", err
+			}
 		}
-		return target, nil
+		if err := config.ValidateHostnamePattern(t); err != nil {
+			return "", "", err
+		}
+		return t, seqNote, nil
 	}
 
 	raw := strings.TrimSpace(s.Pattern)
 	if strings.EqualFold(raw, "@prompt") {
 		if !env.Interactive || env.PromptFn == nil {
-			return "", fmt.Errorf("hostname configurado como @prompt pero no se proporcionó --hostname en modo automático")
+			return "", "", fmt.Errorf("hostname configurado como @prompt pero no se proporcionó --hostname en modo automático")
 		}
-		ans, err := env.PromptFn("Ingresa el nuevo nombre de equipo (Hostname, máx. 15 caracteres)", false)
-		if err != nil {
-			return "", err
+		ans, pErr := env.PromptFn("Ingresa el nuevo nombre de equipo (Hostname, máx. 15 caracteres)", false)
+		if pErr != nil {
+			return "", "", pErr
 		}
 		raw = strings.TrimSpace(ans)
 	}
 
-	target := expandHostnameTemplates(raw, env.Sys)
-	if err := config.ValidateHostnamePattern(target); err != nil {
-		return "", err
+	t := expandHostnameTemplates(raw, env.Sys)
+	if state.HasSeqToken(t) {
+		t, seqNote, err = resolveSeqWithStore(env, t, commitSeq)
+		if err != nil {
+			return "", "", err
+		}
 	}
-	return target, nil
+	t = strings.TrimRight(truncateAt(t, 15), "-")
+	if err := config.ValidateHostnamePattern(t); err != nil {
+		return "", "", err
+	}
+	return t, seqNote, nil
+}
+
+func resolveSeqWithStore(env *engine.Env, pattern string, commit bool) (string, string, error) {
+	if env.State != nil {
+		resolved, pKey, num, reused, err := env.State.ResolveSequence(pattern, env.Sys.GetPrimaryMAC(), env.Sys.GetBIOSSerial(), commit)
+		if err != nil {
+			return "", "", err
+		}
+		if reused {
+			return resolved, fmt.Sprintf("Hostname %s reutilizado por hardware registrado (%s)", resolved, pKey), nil
+		}
+		return resolved, fmt.Sprintf("Secuencia USB [%s] -> #%d", pKey, num), nil
+	}
+	return state.SampleSeqPattern(pattern), "Secuencia USB (sin estado persistente)", nil
 }
 
 func expandHostnameTemplates(pattern string, s sys.System) string {
@@ -70,13 +98,15 @@ func expandHostnameTemplates(pattern string, s sys.System) string {
 		}
 		out = strings.ReplaceAll(out, "{MAC4}", mac)
 	}
-	// Ensure NetBIOS 15-char ceiling after template substitution.
-	out = strings.TrimRight(truncateAt(out, 15), "-")
+	// Preserve {SEQ[:N]} length until ResolveSequence substitutes digits.
+	if !state.HasSeqToken(out) {
+		out = strings.TrimRight(truncateAt(out, 15), "-")
+	}
 	return out
 }
 
 func (s *HostnameStep) Plan(_ context.Context, env *engine.Env) (engine.PlanResult, error) {
-	target, err := s.resolveTarget(env)
+	target, seqNote, err := s.resolveTarget(env, false)
 	if err != nil {
 		return engine.PlanResult{}, err
 	}
@@ -84,12 +114,14 @@ func (s *HostnameStep) Plan(_ context.Context, env *engine.Env) (engine.PlanResu
 	pending, hasPending, _ := env.Sys.RegGetString(sys.HKLM, `SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName`, "ComputerName")
 
 	if strings.EqualFold(active, target) {
+		env.AssignedHostname = active
 		return engine.PlanResult{
 			Action:  engine.ActionSkip,
 			Summary: fmt.Sprintf("El hostname actual ya es %q", active),
 		}, nil
 	}
 	if hasPending && strings.EqualFold(pending, target) {
+		env.AssignedHostname = pending
 		return engine.PlanResult{
 			Action:      engine.ActionSkip,
 			Summary:     fmt.Sprintf("El hostname %q ya está asignado y pendiente de reinicio (actual: %q)", pending, active),
@@ -97,16 +129,20 @@ func (s *HostnameStep) Plan(_ context.Context, env *engine.Env) (engine.PlanResu
 		}, nil
 	}
 
+	details := []string{"Rename-Computer -NewName " + target, "Requiere reinicio para aplicarse"}
+	if seqNote != "" {
+		details = append([]string{seqNote}, details...)
+	}
 	return engine.PlanResult{
 		Action:      engine.ActionUpdate,
 		Summary:     fmt.Sprintf("Cambiar hostname de %q a %q", active, target),
-		Details:     []string{"Rename-Computer -NewName " + target, "Requiere reinicio para aplicarse"},
+		Details:     details,
 		NeedsReboot: true,
 	}, nil
 }
 
 func (s *HostnameStep) Apply(ctx context.Context, env *engine.Env, _ engine.PlanResult) (engine.StepResult, error) {
-	target, err := s.resolveTarget(env)
+	target, _, err := s.resolveTarget(env, false)
 	if err != nil {
 		return engine.StepResult{}, err
 	}
@@ -114,6 +150,11 @@ func (s *HostnameStep) Apply(ctx context.Context, env *engine.Env, _ engine.Plan
 	if _, err := env.Sys.RunPowerShell(ctx, script); err != nil {
 		return engine.StepResult{}, err
 	}
+	// Advance USB sequence counter only after Rename-Computer succeeds.
+	if state.HasSeqToken(s.Pattern) || state.HasSeqToken(env.HostnameOverride) {
+		_, _, _ = s.resolveTarget(env, true)
+	}
+	env.AssignedHostname = target
 	return engine.StepResult{
 		Action:      engine.ActionUpdate,
 		Status:      "OK",
